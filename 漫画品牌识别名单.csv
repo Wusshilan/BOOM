@@ -1,0 +1,43 @@
+﻿建议批次,分组,类型,Logo ID,显示名（可匹配）,其他匹配名（用 | 分隔）,识别备注,Logo 来源页,原始图片地址,应用资源名称
+首批,美漫,出版社,marvel,Marvel Comics,Marvel|漫威|漫威漫画|漫威漫畫|Marvel Comics Group|Marvel Entertainment,,https://commons.wikimedia.org/wiki/File:Marvel_logo_(version_2).svg,https://upload.wikimedia.org/wikipedia/commons/9/98/Marvel_logo_%28version_2%29.svg,Brand-marvel
+首批,美漫,出版社,dc,DC Comics,DC|DC漫画|DC漫畫|DC Entertainment,DC 仅限完整字段,https://www.dc.com/,https://static.dc.com/2026-11/DC-Blue-Logo.svg,Brand-dc
+首批,美漫,出版社,image_comics,Image Comics,Image漫画|Image漫畫,忽略单独的 Image,https://imagecomics.com/,https://imagecomics.com/assets/img/image-comics-logo.png,Brand-image_comics
+首批,美漫,出版社,dark_horse,Dark Horse Comics,Dark Horse|黑马漫画|黑馬漫畫,,https://www.darkhorse.com/,https://images.darkhorse.com/wagtail/production/images/DH_Logo_Square_no_borde.2e16d0ba.fill-180x180.format-png.png,Brand-dark_horse
+首批,日漫,出版社,shueisha,集英社,Shueisha|株式会社集英社|Shūeisha,不推断 Jump 系刊物,https://www.shueisha.co.jp/,https://www.shueisha.co.jp/wp-content/themes/shueisha/shared/image/logo-header.svg,Brand-shueisha
+首批,日漫,出版社,kodansha,讲谈社,講談社|Kodansha|Kōdansha|株式会社講談社,不推断具体刊物,https://www.kodansha.com/jp/aboutus/,https://www.kodansha.com/img/aboutus/img_logo1.png,Brand-kodansha
+首批,日漫,出版社,shogakukan,小学馆,小学館|小學館|Shogakukan|Shōgakukan|株式会社小学館,不推断具体刊物,https://commons.wikimedia.org/wiki/File:Shogakukan_logo.svg,https://upload.wikimedia.org/wikipedia/commons/e/e7/Shogakukan_logo.svg,Brand-shogakukan
+首批,日漫,连载杂志,weekly_shonen_jump,周刊少年 Jump,週刊少年ジャンプ|週刊少年Jump|Weekly Shonen Jump|Weekly Shōnen Jump|Jump少年周刊|少年Jump周刊|少年Jump週刊|周刊少年ジャンプ|Weekly Shounen Jump|Shuukan Shounen Jump|Shuukan Shounen Jump (Shueisha)|Shounen Jump (Weekly),集英社。单独的 Jump 或 Shonen Jump 不足以确认周刊,https://www.shonenjump.com/j/,https://www.shonenjump.com/j/assets/images/common/logo_header.svg,Brand-weekly_shonen_jump
+首批,日漫,连载平台,shonen_jump_plus,少年 Jump＋,少年ジャンプ＋|Shonen Jump+|Shōnen Jump+|Jump+|少年Jump Plus|Shonen Jump Plus|Shounen Jump+,集英社。保留加号,https://shonenjumpplus.com/,https://shonenjumpplus.com/images/jumpplus_red.svg,Brand-shonen_jump_plus
+首批,日漫,连载杂志,weekly_shonen_magazine,周刊少年 Magazine,週刊少年マガジン|週刊少年Magazine|Weekly Shonen Magazine|Weekly Shōnen Magazine|周刊少年マガジン|Weekly Shounen Magazine|Shuukan Shounen Magazine|Shuukan Shounen Magazine (Kodansha),讲谈社。与别册分开,https://shonenmagazine.com/smaga/,https://shonenmagazine.com/assets/img/logo_magazine_week.png,Brand-weekly_shonen_magazine
+首批,日漫,连载杂志,weekly_shonen_sunday,周刊少年 Sunday,週刊少年サンデー|週刊少年Sunday|Weekly Shonen Sunday|Weekly Shōnen Sunday|周刊少年サンデー|Weekly Shounen Sunday|Shuukan Shounen Sunday|Shuukan Shounen Sunday (Shogakukan)|Shounen Sunday (Weekly),小学馆,https://adpocket.shogakukan.co.jp/media/sunday/,https://adpocket.shogakukan.co.jp/wordpress/wp-content/uploads/2022/04/sunday.png,Brand-weekly_shonen_sunday
+首批,中文版,出版社,tong_li,东立出版社,"東立出版社|东立|東立|東立出版社有限公司|Tong Li Publishing|Tong Li Publishing Co., Ltd.",仅表示该版本的出版方,https://www.cyberagent.co.jp/news/detail/id=33125,https://www.cyberagent.co.jp/files/topics/33125_ext_09_0.png,Brand-tong_li
+扩展,美漫,出版社,idw,IDW Publishing,IDW|Idea and Design Works,,,,
+扩展,美漫,出版社,boom_studios,BOOM! Studios,Boom Studios,忽略单独的 BOOM!,,,
+扩展,美漫,出版社,dynamite,Dynamite Entertainment,Dynamite,,,,
+扩展,美漫,出版品牌,dc_black_label,DC Black Label,DC黑标|DC黑標,DC 旗下,,,
+扩展,美漫,出版品牌,dc_vertigo,DC Vertigo,Vertigo Comics|Vertigo,DC 旗下,,,
+扩展,日漫,出版社,kadokawa,KADOKAWA,株式会社KADOKAWA|角川,与台湾角川分开,,,
+扩展,日漫,出版社,akita_shoten,秋田书店,秋田書店|Akita Shoten|株式会社秋田書店,,,,
+扩展,日漫,出版社,hakusensha,白泉社,Hakusensha|株式会社白泉社,,,,
+扩展,日漫,出版社,square_enix,SQUARE ENIX,スクウェア・エニックス|史克威尔艾尼克斯|史克威爾艾尼克斯,,,,
+扩展,日漫,连载杂志,jump_sq,Jump SQ.,ジャンプSQ.|ジャンプスクエア|Jump Square|Jump SQ,集英社,,,
+扩展,日漫,连载杂志,weekly_young_jump,周刊 Young Jump,週刊ヤングジャンプ|週刊Young Jump|Weekly Young Jump|Young Jump,集英社,,,
+扩展,日漫,出版品牌,jump_comics,Jump Comics,ジャンプコミックス,集英社单行本品牌。不能据此确定连载杂志,,,
+扩展,日漫,连载杂志,bessatsu_shonen_magazine,别册少年 Magazine,別冊少年マガジン|別冊少年Magazine|Bessatsu Shonen Magazine|Bessatsu Shōnen Magazine,讲谈社,,,
+扩展,日漫,连载杂志,weekly_shonen_champion,周刊少年 Champion,週刊少年チャンピオン|週刊少年Champion|Weekly Shonen Champion|Weekly Shōnen Champion,秋田书店,,,
+扩展,中文版,出版社,ching_win,青文出版社,青文|青文出版社股份有限公司|Ching Win Publishing,,,,
+扩展,中文版,出版社,sharp_point,尖端出版,尖端|尖端出版社|Sharp Point Press,,,,
+扩展,中文版,出版社,ever_glory,长鸿出版社,長鴻出版社|长鸿|長鴻|Ever Glory Publishing,,,,
+扩展,中文版,出版社,kadokawa_tw,台湾角川,台灣角川|臺灣角川|台湾角川股份有限公司|台灣角川股份有限公司|Kadokawa Taiwan,,,,
+扩展,中文版,出版社,zhejiang_fine_arts,浙江人民美术出版社,浙江人民美術出版社|浙人美,,,,
+扩展,中文版,出版社,new_star_press,新星出版社,New Star Press,,,,
+扩展,英文版,出版社,viz_media,VIZ Media,"VIZ|VIZ Media, LLC",不推断日本连载刊物,,,
+扩展,英文版,出版社,yen_press,Yen Press,"Yen Press, LLC",,,,
+扩展,华语平台,连载平台,kuaikan,快看漫画,快看漫畫|快看|Kuaikan Manhua,,,,
+扩展,华语平台,连载平台,bilibili_comics,哔哩哔哩漫画,嗶哩嗶哩漫畫|Bilibili Comics|B站漫画,,,,
+扩展,华语平台,连载平台,tencent_comics,腾讯动漫,騰訊動漫|Tencent Comics|Tencent Animation & Comics,,,,
+扩展,韩漫及国际平台,连载平台,webtoon,WEBTOON,LINE WEBTOON,仅限明确的平台值。作品类型 webtoon 不触发,,,
+扩展,韩漫及国际平台,连载平台,kakao_page,KakaoPage,카카오페이지,与 Kakao Webtoon 分开,,,
+扩展,韩漫及国际平台,连载平台,kakao_webtoon,Kakao Webtoon,카카오웹툰,与 KakaoPage 分开,,,
+扩展,韩漫及国际平台,连载平台,lezhin,Lezhin Comics,레진코믹스|Lezhin,,,,
+扩展,韩漫及国际平台,连载平台,naver_webtoon,NAVER WEBTOON,네이버웹툰,按明确的韩文平台名或 NAVER WEBTOON 匹配,,,

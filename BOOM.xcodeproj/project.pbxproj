@@ -1,0 +1,74 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+  001000000000000000000001 = {
+   isa = PBXProject;
+   attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; };
+   buildConfigurationList = 001000000000000000000010;
+   developmentRegion = "zh-Hans";
+   knownRegions = ("zh-Hans", en, Base);
+   mainGroup = 001000000000000000000002;
+   preferredProjectObjectVersion = 77;
+   productRefGroup = 001000000000000000000003;
+   projectDirPath = "";
+   projectRoot = "";
+   targets = (001000000000000000000006);
+  };
+  001000000000000000000002 = {isa = PBXGroup; children = (001000000000000000000004,001000000000000000000014,001000000000000000000003); sourceTree = "<group>"; };
+  001000000000000000000003 = {isa = PBXGroup; children = (001000000000000000000005); name = Products; sourceTree = "<group>"; };
+  001000000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = BOOM; sourceTree = "<group>"; };
+  001000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = "BOOM!.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+  001000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+  001000000000000000000006 = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = 001000000000000000000011;
+   buildPhases = (001000000000000000000007,001000000000000000000008,001000000000000000000009);
+   buildRules = ();
+   dependencies = ();
+   fileSystemSynchronizedGroups = (001000000000000000000004);
+   name = BOOM;
+   productName = "BOOM!";
+   productReference = 001000000000000000000005;
+   productType = "com.apple.product-type.application";
+  };
+  001000000000000000000007 = {isa = PBXSourcesBuildPhase; files = (); };
+  001000000000000000000008 = {isa = PBXFrameworksBuildPhase; files = (); };
+  001000000000000000000009 = {isa = PBXResourcesBuildPhase; files = (); };
+  001000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (001000000000000000000020,001000000000000000000021); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  001000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (001000000000000000000022,001000000000000000000023); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  001000000000000000000020 = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; }; name = Debug; };
+  001000000000000000000021 = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
+  001000000000000000000022 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    CODE_SIGN_IDENTITY = "-";
+    CODE_SIGN_STYLE = Manual;
+    INFOPLIST_FILE = Info.plist;
+    OTHER_LDFLAGS = "-larchive";
+    PRODUCT_BUNDLE_IDENTIFIER = app.boom.localreader;
+    PRODUCT_MODULE_NAME = BOOM;
+    PRODUCT_NAME = "BOOM!";
+    SWIFT_OBJC_BRIDGING_HEADER = "BOOM/Archive.h";
+   };
+   name = Debug;
+  };
+  001000000000000000000023 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    CODE_SIGN_IDENTITY = "-";
+    CODE_SIGN_STYLE = Manual;
+    INFOPLIST_FILE = Info.plist;
+    OTHER_LDFLAGS = "-larchive";
+    PRODUCT_BUNDLE_IDENTIFIER = app.boom.localreader;
+    PRODUCT_MODULE_NAME = BOOM;
+    PRODUCT_NAME = "BOOM!";
+    SWIFT_OBJC_BRIDGING_HEADER = "BOOM/Archive.h";
+   };
+   name = Release;
+  };
+ };
+ rootObject = 001000000000000000000001;
+}

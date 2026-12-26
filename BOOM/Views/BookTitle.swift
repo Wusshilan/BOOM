@@ -1,0 +1,51 @@
+import SwiftUI
+
+struct BookTitle: View {
+    @Environment(\.typeScale) private var typeScale
+
+    let info: BookInfo
+    let size: CGFloat
+    let maxLogoWidth: CGFloat
+    var weight: Font.Weight = .regular
+
+    var body: some View {
+        Group {
+            if let source = info.firstPublication, !source.isEmpty {
+                let brand = ComicBrand.find(for: info)
+                HStack(spacing: 6) {
+                    title
+                    if let brand, let image = NSImage(named: "Brand-\(brand.id)"), image.size.height > 0, image.size.width > 0 {
+                        logoView(image, aspectRatio: image.size.width / image.size.height)
+                    } else if let brand {
+                        Text(brand.badgeText).miFont(max(8, size * 0.56), .semibold)
+                            .lineLimit(1).padding(.horizontal, 4).padding(.vertical, 2)
+                            .frame(maxWidth: maxLogoWidth).fixedSize()
+                            .foregroundStyle(.secondary).background(.secondary.opacity(0.12), in: Capsule())
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "globe").font(.system(size: size * typeScale))
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
+                }
+                .help("\(info.title) · 首发来源：\(brand?.name ?? source)")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(info.title)，首发来源：\(brand?.name ?? source)")
+            } else {
+                title.help(info.title)
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(info.title).miFont(size, weight).lineLimit(1)
+    }
+
+    private func logoView(_ image: NSImage, aspectRatio: CGFloat) -> some View {
+        let height = min(size * 1.15 * typeScale, maxLogoWidth / aspectRatio)
+        return Image(nsImage: image)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: height * aspectRatio, height: height)
+            .accessibilityHidden(true)
+    }
+}

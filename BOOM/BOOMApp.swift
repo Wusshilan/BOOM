@@ -1,0 +1,195 @@
+import SwiftUI
+import Combine
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Library.shared.prepareLibrary()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Library.shared.scan(urls, fromFinder: true)
+        application.activate()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Library.shared.closeReader()
+    }
+}
+
+@main
+struct BOOMApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @State private var store = Library.shared
+
+    init() {
+        let defaults = UserDefaults.standard
+        PageAnimation.migrate(defaults)
+        // Older versions scaled text and controls with the same preference.
+        if defaults.object(forKey: "fontScale") == nil {
+            let previous = defaults.object(forKey: "interfaceScale") as? Double
+            defaults.set(previous ?? ReaderScale.standard, forKey: "fontScale")
+        }
+        if UserDefaults.standard.object(forKey: "paperColor") == nil, let dark = UserDefaults.standard.object(forKey: "blackPaper") as? Bool {
+            UserDefaults.standard.set(dark ? "纯黑" : "浅灰", forKey: "paperColor")
+        }
+    }
+
+    var body: some Scene {
+        Window("BOOM!", id: "main") {
+            MainView().environment(store)
+                .frame(minWidth: 820, minHeight: 520)
+                .onAppear { NSApp.activate() }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1160, height: 790)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("从本机添加…") { store.choose() }.keyboardShortcut("o")
+                    .disabled(store.busy || store.panel != nil)
+                Button("设置书库文件夹…") { store.chooseLibraryFolder() }
+                    .disabled(store.busy || store.panel != nil)
+                Button("从云添加…") { store.panel = .cloudImport(nil) }
+                    .disabled(store.busy || store.panel != nil)
+            }
+            CommandGroup(replacing: .appSettings) {
+                Button("设置…") { store.panel = .settings }.keyboardShortcut(",")
+                    .disabled(store.busy || store.panel != nil)
+            }
+            CommandMenu("导航") {
+                Button("首页") { navigate(.home) }.keyboardShortcut("1")
+                Button("书库") { navigate(.books) }.keyboardShortcut("2")
+                Button("搜索") { navigate(.search) }.keyboardShortcut("f")
+            }
+        }
+    }
+
+    private func navigate(_ tab: SectionTab) {
+        store.panel = nil
+        store.closeReader()
+        store.tab = tab
+        if tab == .search { store.focusSearch += 1 }
+    }
+}
+
+struct MainView: View {
+    @Environment(Library.self) private var store
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("appIcon") private var icon = AppIcon.dots
+    @AppStorage("appTheme") private var theme = AppTheme.system
+    @State private var targeted = false
+    private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        @Bindable var store = store
+        ZStack {
+            Group {
+                if let id = store.reading, let at = store.shelf.locate(id) {
+                    let book = store.shelf.books[at.book]
+                    ReaderView(book: book, volume: book.volumes[at.volume])
+                        .id(book.id)
+                } else {
+                    InterfaceScale { BrowserView() }
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+            }
+            .disabled(store.panel != nil || store.busy)
+            .accessibilityHidden(store.panel != nil || store.busy)
+            if let panel = store.panel {
+                Color.black.opacity(0.14).ignoresSafeArea().onTapGesture { store.panel = nil }
+                InterfaceScale(minimumSize: panel.minimumLayoutSize) {
+                    PanelBody(panel: panel)
+                }
+                .id(panel.id)
+                .onExitCommand { store.panel = nil }
+            }
+            if store.busy {
+                Color.black.opacity(0.12).ignoresSafeArea()
+                HStack(spacing: 20) {
+                    ProgressView().controlSize(.small)
+                    Text(store.busyLabel)
+                    Button("取消") { store.cancelScan() }
+                }
+                .padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20))
+            }
+            if targeted {
+                RoundedRectangle(cornerRadius: 20).fill(Color.boom.opacity(0.09))
+                    .stroke(Color.boom, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+                    .padding(10).allowsHitTesting(false)
+            }
+        }
+        .onChange(of: icon, initial: true) { _, selected in
+            NSApp.applicationIconImage = selected.dockImage
+        }
+        .preferredColorScheme(store.reading != nil || theme == .system ? nil : theme == .dark ? .dark : .light)
+        .tint(.boom)
+        .buttonBorderShape(.capsule)
+        .readerTypography()
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !store.busy, !urls.isEmpty else { return false }
+            var destination: UUID?
+            if case let .book(id) = store.panel { destination = id }
+            store.scan(urls, addingTo: destination)
+            return true
+        } isTargeted: { targeted = $0 }
+        .alert("BOOM!", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
+            Button("好") { store.message = nil }
+        } message: { Text(store.message ?? "") }
+        .onReceive(clock) { _ in
+            store.tick()
+            if phase == .active { store.requestSync(automatic: true) }
+        }
+        .onChange(of: phase, initial: true) { _, _ in setActive() }
+        .onChange(of: store.panel?.id) { _, _ in setActive() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in
+            store.active = false
+            store.tick(pause: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in setActive() }
+    }
+
+    private func setActive() {
+        store.active = phase == .active && store.panel == nil
+        if store.active {
+            store.input()
+            store.requestSync(automatic: true)
+        } else { store.tick(pause: true) }
+    }
+}
+
+extension Color {
+    static let boom = Color(red: 0, green: 123 / 255, blue: 242 / 255)
+    static let card = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .init(white: 0.16, alpha: 1) : .init(white: 242 / 255, alpha: 1)
+    })
+}
+
+extension Font {
+    static func mi(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        let family = "MiSans-" + (weight == .semibold ? "Demibold" : weight == .medium ? "Medium" : "Regular")
+        return NSFont(name: family, size: size) == nil ? .system(size: size, weight: weight) : .custom(family, fixedSize: size)
+    }
+}
+
+struct Glyph: View {
+    var name: String
+    init(_ name: String) { self.name = name }
+    var body: some View {
+        Image(name).renderingMode(.template).fixedSize().accessibilityHidden(true)
+    }
+}
+
+struct Cover: View {
+    @Environment(Library.self) private var store
+    let volume: Volume
+    var id: UUID? = nil
+    var body: some View {
+        let _ = store.cloudCoverRevision
+        Color.secondary.opacity(0.08).overlay {
+            if let image = id.flatMap({ NSImage(contentsOf: store.cover($0)) }) ?? NSImage(contentsOf: store.cover(volume.id)) {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else { Image(systemName: "book.closed") }
+        }.clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+}

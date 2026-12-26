@@ -1,0 +1,244 @@
+import SwiftUI
+
+enum PageAnimation: String, CaseIterable {
+    case slide = "平移", curl = "仿真", cover = "覆盖", fade = "渐变", none = "无动画"
+
+    static func migrate(_ defaults: UserDefaults) {
+        if defaults.bool(forKey: "disablePageAnimation") {
+            defaults.set(Self.none.rawValue, forKey: "pageAnimation")
+        } else if defaults.string(forKey: "pageAnimation") == nil,
+                  let old = defaults.object(forKey: "curl") as? Bool {
+            defaults.set((old ? Self.curl : Self.slide).rawValue, forKey: "pageAnimation")
+        }
+        defaults.removeObject(forKey: "disablePageAnimation")
+    }
+}
+
+struct AnimationPicker: View {
+    @AppStorage("pageAnimation") private var animation = PageAnimation.curl
+
+    var body: some View {
+        ReaderSegments(label: "翻页动画", selection: $animation,
+                       options: PageAnimation.allCases.map { ($0, $0.rawValue) })
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+enum PaperFit: String, CaseIterable {
+    case fill = "铺满窗口", width = "适应宽度", fit = "完整显示"
+}
+
+enum PaperColor: String, CaseIterable {
+    case ink = "纯黑", graphite = "深灰", ash = "浅灰", cream = "米白", white = "纯白"
+
+    var color: Color {
+        switch self {
+        case .ink: .black
+        case .graphite: Color(white: 0.15)
+        case .ash: Color(white: 0.78)
+        case .cream: Color(red: 0.96, green: 0.93, blue: 0.85)
+        case .white: .white
+        }
+    }
+    var scheme: ColorScheme { self == .ink || self == .graphite ? .dark : .light }
+}
+
+enum ReaderScale {
+    static let standard = 1.25
+    static let interface = 1.0...1.5
+    static let text = 0.9...1.5
+}
+
+extension EnvironmentValues {
+    @Entry var typeScale: CGFloat = 1
+}
+
+private struct ReaderTypography: ViewModifier {
+    @AppStorage("fontScale") private var fontScale = ReaderScale.standard
+    let layoutScale: CGFloat
+
+    func body(content: Content) -> some View {
+        // Compensate for the actual transform, including small-window constraints.
+        let factor = fontScale / layoutScale
+        content
+            .environment(\.typeScale, factor)
+            .font(.system(size: NSFont.systemFontSize * factor))
+    }
+}
+
+private struct MiFont: ViewModifier {
+    @Environment(\.typeScale) private var factor
+    let size: CGFloat
+    let weight: Font.Weight
+
+    func body(content: Content) -> some View {
+        content.font(.mi(size * factor, weight))
+    }
+}
+
+extension View {
+    func readerTypography(layoutScale: CGFloat = 1) -> some View {
+        modifier(ReaderTypography(layoutScale: layoutScale))
+    }
+
+    func miFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        modifier(MiFont(size: size, weight: weight))
+    }
+}
+
+// Native button styles supply their own font. Set ours inside the label so
+// text follows the reader's font preference without changing the glass shape.
+struct GlassCapsuleStyle: PrimitiveButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let button = Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.miFont(13, .medium).padding(.horizontal, 3)
+        }
+        .buttonBorderShape(.capsule)
+        if prominent {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.glass)
+        }
+    }
+}
+
+extension PrimitiveButtonStyle where Self == GlassCapsuleStyle {
+    static var glassCapsule: Self { Self() }
+    static var glassCapsuleProminent: Self { Self(prominent: true) }
+}
+
+// SwiftUI's segmented picker ignores the font on its labels on macOS.
+// Keep the native keyboard and accessibility behavior, setting the font directly.
+struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
+    @Environment(\.typeScale) private var typeScale
+    @Environment(\.isEnabled) private var isEnabled
+    let label: String
+    @Binding var selection: Value
+    let options: [(Value, String)]
+    var compact = false
+
+    final class Coordinator: NSObject {
+        var select: (Int) -> Void = { _ in }
+        @objc func changed(_ sender: NSSegmentedControl) { select(sender.selectedSegment) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: options.map(\.1), trackingMode: .selectOne,
+                                         target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        control.setAccessibilityLabel(label)
+        control.borderShape = .capsule
+        control.selectedSegmentBezelColor = NSColor(.boom)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        let size = (compact ? 11 : 13) * typeScale
+        let controlSize: NSControl.ControlSize = size > 15 ? .large : compact && size <= 12 ? .small : .regular
+        if control.controlSize != controlSize { control.controlSize = controlSize }
+        if control.font?.pointSize != size {
+            control.font = .systemFont(ofSize: size)
+            control.invalidateIntrinsicContentSize()
+        }
+        control.isEnabled = isEnabled
+        if control.segmentCount != options.count { control.segmentCount = options.count }
+        for (index, option) in options.enumerated() where control.label(forSegment: index) != option.1 {
+            control.setLabel(option.1, forSegment: index)
+        }
+        let selected = options.firstIndex { $0.0 == selection } ?? -1
+        if selected != control.selectedSegment { control.selectedSegment = selected }
+        context.coordinator.select = { index in
+            if options.indices.contains(index) { selection = options[index].0 }
+        }
+    }
+}
+
+struct InterfaceScale<Content: View>: View {
+    @AppStorage("interfaceScale") private var scale = ReaderScale.standard
+    var minimumSize: CGSize = .zero
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let factor = max(1, min(scale, proxy.size.width / max(1, minimumSize.width),
+                                    proxy.size.height / max(1, minimumSize.height)))
+            content()
+                .readerTypography(layoutScale: factor)
+                .frame(width: proxy.size.width / factor, height: proxy.size.height / factor)
+                .scaleEffect(factor, anchor: .topLeading)
+        }
+    }
+}
+
+struct TabRail: View {
+    @Environment(Library.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var finger: CGFloat?
+    @State private var hovered: SectionTab?
+    private let tabs = SectionTab.allCases
+    private let stride: CGFloat = 55.5
+
+    private func index(at y: CGFloat) -> Int { min(tabs.count - 1, max(0, Int((y - 5) / stride))) }
+
+    private func select(_ tab: SectionTab) {
+        store.tab = tab
+        if tab == .search { store.focusSearch += 1 }
+    }
+
+    var body: some View {
+        let selected = tabs.firstIndex(of: store.tab) ?? 0
+        let target = finger.map(index) ?? selected
+        let offset = finger.map { min(stride, max(-stride, $0 - 88.5)) } ?? CGFloat(selected - 1) * stride
+        let lifted = finger != nil && !reduceMotion
+        let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.39, bounce: 0.31)
+
+        ZStack {
+            Capsule()
+                .fill(Color.primary.opacity(lifted ? 0.03 : 0.085))
+                .frame(width: lifted ? 52 : 44, height: lifted ? 71 : 64)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .scaleEffect(x: lifted ? 1.05 : 1, y: lifted ? 1.03 : 1)
+                .offset(y: offset)
+                .animation(lifted ? .interactiveSpring(response: 0.16, dampingFraction: 0.86) : motion, value: offset)
+                .animation(motion, value: lifted)
+                .allowsHitTesting(false)
+            VStack(spacing: 0) {
+                ForEach(tabs.indices, id: \.self) { index in
+                    let tab = tabs[index]
+                    let active = target == index
+                    let icon = tab == .home ? "Home" : tab == .books ? "Books" : "Search"
+                    Button { select(tab) } label: {
+                        Glyph(icon + (active ? "Active" : ""))
+                            .foregroundStyle(active ? Color.boom : .primary)
+                            .scaleEffect(reduceMotion ? 1 : (active && lifted ? 1.22 : hovered == tab ? 1.1 : 1))
+                            .animation(motion, value: target)
+                            .animation(motion, value: lifted)
+                            .animation(motion, value: hovered)
+                            .frame(width: 44, height: stride).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(tab.rawValue)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .help(tab.rawValue)
+                    .onHover { hovered = $0 ? tab : nil }
+                }
+            }.buttonStyle(.plain)
+        }
+        .frame(width: 48, height: 177)
+        .glassEffect(.regular, in: .capsule)
+        .contentShape(Capsule())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0)
+                .updating($finger) { value, location, _ in location = value.location.y }
+                .onEnded { value in
+                    if abs(value.location.x - 24) < 80 { select(tabs[index(at: value.location.y)]) }
+                }
+        )
+    }
+}
+
+extension Binding where Value == Bool {
+    var inverted: Self { Binding(get: { !wrappedValue }, set: { wrappedValue = !$0 }) }
+}
