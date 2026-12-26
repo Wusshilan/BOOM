@@ -5,6 +5,7 @@ struct ReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("pageAnimation") private var pageAnimation = PageAnimation.curl
     @AppStorage("paperColor") private var background = PaperColor.ink
+    @AppStorage("readerCoverBlur") private var coverBlur = CoverBlurTone.off
     @AppStorage("pageFit") private var fit = PaperFit.fit
     @AppStorage("interfaceScale") private var controlScale = ReaderScale.standard
     var style = PaperStyle()
@@ -100,6 +101,12 @@ struct ReaderView: View {
     private var zoomMotion: Animation? { reduceMotion ? nil : .smooth(duration: 0.28) }
     private var paper: Color { background.color }
     private var visibleImages: [Int: CGImage] { imageVolume == volume.id ? images : store.transitionPages }
+    private var readerScheme: ColorScheme {
+        let coverVisible = book.mode == .scrolling
+            ? volume.page == 0 && visibleLocations.contains(Location(volume: volume.id, page: 0))
+            : pages == [0] && visibleImages[0] != nil
+        return (coverVisible ? coverBlur.scheme : nil) ?? background.scheme
+    }
     private var aiDisplayLocked: Bool { turn != nil || animating || crossing }
     private var aiReady: Bool {
         if book.mode == .scrolling { return visibleLocations.contains(Location(volume: volume.id, page: volume.page)) }
@@ -186,7 +193,7 @@ struct ReaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(paper)
         .ignoresSafeArea(.container, edges: .top)
-        .preferredColorScheme(background.scheme)
+        .preferredColorScheme(readerScheme)
         .onChange(of: style.enabled) { cancelTurn() }
         .onChange(of: fit) {
             cancelTurn()
@@ -336,7 +343,13 @@ struct ReaderView: View {
             .scaleEffect(scale)
             .offset(x: translation.width + origin.width, y: translation.height + origin.height)
             .frame(width: window.width, height: window.height)
-            .background { paper }
+            .background {
+                if coverBlur != .off, indices == [0], let artwork = visibleImages[0] {
+                    ReaderCoverBackdrop(artwork: artwork, tone: coverBlur)
+                } else {
+                    paper
+                }
+            }
             .clipped()
     }
 
@@ -866,11 +879,11 @@ extension ReaderView {
                          title: "缩略图与书签", selected: readerPanel == .pages) {
                 show(readerPanel == .pages ? nil : .pages)
             }
-            ReaderButton(icon: "slider.horizontal.3", title: "阅读设置", selected: expanded) {
-                show(expanded ? nil : .options)
-            }
             ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai) {
                 show(readerPanel == .ai ? nil : .ai)
+            }
+            ReaderButton(icon: "slider.horizontal.3", title: "阅读设置", selected: expanded) {
+                show(expanded ? nil : .options)
             }
             ReaderButton(icon: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                          title: isFullScreen ? "退出全屏" : "进入全屏") {
@@ -885,7 +898,7 @@ extension ReaderView {
         let preferredHeight: CGFloat = switch panel {
         case .volumes: min(440, 84 + CGFloat(book.volumes.count) * 66)
         case .pages: 492
-        case .options: book.mode == .scrolling ? 430 : 580
+        case .options: book.mode == .scrolling ? 490 : 640
         case .paper: book.mode == .spread ? 516 : 386
         case .ai: 478
         }
@@ -928,7 +941,7 @@ extension ReaderView {
                                 changed.volumes[index].separateCover = value
                                 store.edit(changed)
                             }
-                        }), fit: $fit, background: $background) { show(.paper) }
+                        }), fit: $fit, background: $background, coverBlur: $coverBlur) { show(.paper) }
                     }
                 }.scrollBounceBehavior(.basedOnSize).id(panel)
             }
@@ -981,7 +994,8 @@ extension ReaderView {
                         let location = Location(volume: item.id, page: index)
                         AsyncPage(volume: item, index: index, pixels: 3000, paperZoom: displayedScrollZoom,
                                   replacement: aiImages[AIPageLocation(volume: item.id, page: index)],
-                                  monochromeStrength: monochrome.adjustment) {
+                                  monochromeStrength: monochrome.adjustment,
+                                  coverBlur: index == 0 ? coverBlur : .off) {
                             visibleLocations.insert(location)
                             updatePosition()
                         }
@@ -1105,6 +1119,7 @@ private struct AsyncPage: View {
     var paperZoom: CGFloat?
     var replacement: CGImage?
     var monochromeStrength: Double?
+    var coverBlur = CoverBlurTone.off
     var style = PaperStyle()
     var opened: () -> Void = {}
     @State private var image: CGImage?
@@ -1115,8 +1130,15 @@ private struct AsyncPage: View {
         Group {
             if let image = replacement ?? image {
                 if let paperZoom {
-                    style.surface(Image(decorative: image, scale: 1), page: index, textureScale: paperZoom)
+                    let leaf = style.surface(Image(decorative: image, scale: 1), page: index, textureScale: paperZoom)
                         .modifier(MangaMonochromeEffect(strength: monochromeStrength))
+                    if coverBlur != .off, let artwork = self.image {
+                        // Keep the scroll row's size while exposing the backdrop around the cover.
+                        leaf.scaleEffect(0.94)
+                            .background { ReaderCoverBackdrop(artwork: artwork, tone: coverBlur) }
+                    } else {
+                        leaf
+                    }
                 } else {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                 }

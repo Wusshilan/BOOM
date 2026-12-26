@@ -45,22 +45,20 @@ extension View {
 
 struct ReadingRow: View {
     @Environment(Library.self) private var store
-    let reading: Reading
+    let reading: ReadingAnalytics.Record
+
     var body: some View {
-        if let at = store.shelf.locate(reading.volume) {
-            let book = store.shelf.books[at.book]
-            let volume = book.volumes[at.volume]
-            HStack(spacing: 5) {
-                Button { store.panel = .book(book.id) } label: {
-                    Text(book.info.title).lineLimit(1).truncationMode(.tail)
-                }.buttonStyle(.plain)
-                Spacer(minLength: 0)
-                Button("\(book.label(volume)) · P\(reading.page + 1)") {
-                    store.open(volume, at: reading.page)
-                }.buttonStyle(.link).fixedSize()
-                Text(Reading.duration(reading.seconds)).foregroundStyle(.secondary).fixedSize()
-            }.miFont(11).frame(minHeight: 22)
-        }
+        let book = reading.book
+        HStack(spacing: 8) {
+            Button { store.panel = .book(book.id) } label: {
+                Text(book.info.title).lineLimit(1).truncationMode(.tail)
+            }.buttonStyle(.plain).help(book.info.title)
+            Spacer(minLength: 0)
+            Text(Reading.duration(reading.seconds)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            Button("读到" + book.label(reading.volume)) {
+                store.open(reading.volume)
+            }.buttonStyle(.link).fixedSize()
+        }.miFont(11).frame(minHeight: 22)
     }
 }
 

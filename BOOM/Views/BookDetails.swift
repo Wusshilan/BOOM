@@ -12,8 +12,9 @@ struct BookDetails: View {
     let book: Book
 
     private var entries: [VolumeEntry] {
+        let first = book.firstVolumeNumber
         let all = book.volumes.enumerated().map {
-            VolumeEntry(volume: $1, label: "第 \($0 + 1) \(book.unit)")
+            VolumeEntry(volume: $1, label: "第 \($0 + first) \(book.unit)")
         }
         return descending ? all.reversed() : all
     }
@@ -106,6 +107,7 @@ struct BookDetails: View {
                 if book.info.original != book.info.title { detail("原名", book.info.original) }
                 detail("作者", book.info.author)
                 detail("首发来源", book.info.firstPublication ?? "")
+                detail("出版社", book.info.publisher)
                 detail("本地收藏", collection)
                 detail("阅读数据", activity)
                 detail("分组", book.groups.sorted().joined(separator: "、"))

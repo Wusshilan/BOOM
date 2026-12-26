@@ -9,9 +9,12 @@ struct BookTitle: View {
     var weight: Font.Weight = .regular
 
     var body: some View {
+        let source = info.firstPublication?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let brand = ComicBrand.find(for: info)
         Group {
-            if let source = info.firstPublication, !source.isEmpty {
-                let brand = ComicBrand.find(for: info)
+            if brand != nil || !source.isEmpty {
+                let field = brand?.isPublisher == true ? "出版社" : "首发来源"
+                let name = brand?.name ?? source
                 HStack(spacing: 6) {
                     title
                     if let brand, let image = NSImage(named: "Brand-\(brand.id)"), image.size.height > 0, image.size.width > 0 {
@@ -27,9 +30,9 @@ struct BookTitle: View {
                             .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
-                .help("\(info.title) · 首发来源：\(brand?.name ?? source)")
+                .help("\(info.title) · \(field)：\(name)")
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(info.title)，首发来源：\(brand?.name ?? source)")
+                .accessibilityLabel("\(info.title)，\(field)：\(name)")
             } else {
                 title.help(info.title)
             }

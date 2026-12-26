@@ -2,9 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Panel: Identifiable {
-    case settings, groups, history(String?), book(UUID), edit(UUID), importing(ImportBatch), cloudImport(UUID?)
+    case onboarding, settings, groups, history(String?), book(UUID), edit(UUID), importing(ImportBatch), cloudImport(UUID?)
     var id: String {
         switch self {
+        case .onboarding: "onboarding"
         case .settings: "settings"
         case .cloudImport: "cloudImport"
         case .groups: "groups"
@@ -13,6 +14,11 @@ enum Panel: Identifiable {
         case .edit(let id): "edit" + id.uuidString
         case .importing(let batch): batch.id.uuidString
         }
+    }
+
+    var isOnboarding: Bool {
+        if case .onboarding = self { return true }
+        return false
     }
 }
 
@@ -194,7 +200,7 @@ final class Library {
         }
     }
 
-    private var libraryFolder: URL? {
+    var libraryFolder: URL? {
         UserDefaults.standard.string(forKey: "libraryFolder").map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
@@ -207,19 +213,15 @@ final class Library {
             importLibraryFolder(libraryFolder)
             return
         }
-        let defaults = UserDefaults.standard
-        guard shelf.books.isEmpty, !defaults.bool(forKey: "librarySetupCompleted") else { return }
-        let alert = NSAlert()
-        alert.messageText = "设置书库"
-        alert.informativeText = "选择一个文件夹，BOOM! 会在启动时扫描其中的漫画。你也可以导入指定漫画，或稍后再设置。"
-        alert.addButton(withTitle: "选择书库文件夹…")
-        alert.addButton(withTitle: "导入漫画…")
-        alert.addButton(withTitle: "跳过")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: chooseLibraryFolder()
-        case .alertSecondButtonReturn: choose()
-        default: defaults.set(true, forKey: "librarySetupCompleted")
-        }
+        guard shelf.books.isEmpty, panel == nil, reading == nil,
+              !UserDefaults.standard.bool(forKey: "librarySetupCompleted") else { return }
+        panel = .onboarding
+    }
+
+    func finishOnboarding() {
+        guard panel?.isOnboarding == true else { return }
+        UserDefaults.standard.set(true, forKey: "librarySetupCompleted")
+        panel = nil
     }
 
     func chooseLibraryFolder() {
@@ -230,8 +232,9 @@ final class Library {
         picker.canChooseFiles = false
         picker.canChooseDirectories = true
         picker.begin { [weak self] response in
-            guard let self, response == .OK, let folder = picker.url else { return }
+            guard let self, response == .OK, let folder = picker.url, !self.busy else { return }
             UserDefaults.standard.set(folder.path, forKey: "libraryFolder")
+            self.finishOnboarding()
             self.importLibraryFolder(folder)
         }
     }
@@ -262,7 +265,8 @@ final class Library {
             return
         }
         if reading != nil { closeReader() }
-        panel = nil
+        // Keep the guide in place if the user cancels the scan or nothing can be imported.
+        if panel?.isOnboarding != true { panel = nil }
         busy = true
         let paths = Set(all.map(\.url))
         let worker = Task.detached(priority: .userInitiated) { ImportBatch.scan(urls, existing: paths) }
@@ -270,6 +274,13 @@ final class Library {
             var batch = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
             guard !Task.isCancelled else { return }
             busy = false
+            if panel?.isOnboarding == true {
+                guard !batch.items.isEmpty else {
+                    message = batch.warnings.prefix(3).joined(separator: "\n")
+                    return
+                }
+                finishOnboarding()
+            }
             batch.openAfterImport = fromFinder && batch.items.count == 1
             batch.appendTo = addingTo
             if batch.items.count == 1 && batch.warnings.isEmpty && addingTo == nil {
@@ -345,19 +356,30 @@ final class Library {
             Task {
                 do {
                     let item = try await Task.detached { try Candidate(url.standardizedFileURL.resolvingSymlinksInPath(), group: "") }.value
+                    await PageCache.shared.reset()
                     guard let location = self.shelf.locate(old.id) else { return }
+                    let current = self.shelf.books[location.book].volumes[location.volume]
+                    guard current.url == old.url, current.cloud == old.cloud else { return }
                     guard !self.shelf.books.flatMap(\.volumes).contains(where: { $0.id != old.id && $0.url == item.volume.url }) else {
                         throw ReadingIssue("新位置已由另一卷使用。")
                     }
-                    var updated = old
+                    var updated = current
                     updated.url = item.volume.url
                     updated.cloud = nil
                     updated.count = item.volume.count
-                    updated.page = min(old.page, updated.count - 1)
-                    updated.marks = old.marks.filter { $0 < updated.count }
-                    try item.cover.write(to: self.cover(old.id), options: .atomic)
-                    await PageCache.shared.reset()
-                    self.save { $0.books[location.book].volumes[location.volume] = updated }
+                    updated.page = min(current.page, updated.count - 1)
+                    updated.marks = current.marks.filter { $0 < updated.count }
+                    let destination = self.cover(old.id)
+                    let files = FileManager.default
+                    let previous = files.fileExists(atPath: destination.path) ? try Data(contentsOf: destination) : nil
+                    try item.cover.write(to: destination, options: .atomic)
+                    if self.save({ $0.books[location.book].volumes[location.volume] = updated }) {
+                        self.cloudCoverRevision &+= 1
+                    } else if let previous {
+                        try previous.write(to: destination, options: .atomic)
+                    } else {
+                        try files.removeItem(at: destination)
+                    }
                 } catch { self.message = error.localizedDescription }
             }
         }
@@ -399,12 +421,11 @@ final class Library {
     }
 
     func tick(pause: Bool = false, finished: Bool = false) {
-        guard let reading, let location = shelf.locate(reading), opened else { return }
+        guard let reading, opened, shelf.locate(reading) != nil else { return }
         let now = Date()
         let until = min(now, lastInput.addingTimeInterval(Preferences.idleInterval))
         if let start = timerStart, until >= start {
-            let page = shelf.books[location.book].volumes[location.volume].page
-            save { $0.log(reading, page: page, from: start, to: until, newSession: newSession, finished: finished) }
+            save { $0.log(reading, from: start, to: until, newSession: newSession, finished: finished) }
             newSession = false
             timerStart = until
         }

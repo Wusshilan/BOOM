@@ -12,9 +12,10 @@ struct BrowserView: View {
     @AppStorage("list") private var list = false
     @FocusState private var focused: Bool
 
-    private func books(for tab: SectionTab) -> [Book] {
+    private func books(for tab: SectionTab, query: BookSearch) -> [Book] {
         let filtered = store.shelf.books.filter { book in
-            if tab == .search { return book.matches(store.query) }
+            guard !book.volumes.isEmpty else { return false }
+            if tab == .search { return book.matches(query) }
             return store.group.map { book.groups.contains($0) } ?? true
         }
         return filtered.sorted { a, b in
@@ -202,11 +203,12 @@ struct BrowserView: View {
 
     private func search(width: CGFloat, height: CGFloat) -> some View {
         @Bindable var store = store
+        let query = BookSearch(store.query)
         return HStack(alignment: .top, spacing: 42) {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Glyph("Query")
-                    TextField("在你的书库里搜索", text: $store.query)
+                    TextField("搜索书库，支持拼音与首字母", text: $store.query)
                         .textFieldStyle(.plain).miFont(13).focused($focused)
                         .onSubmit { store.recordSearch() }
                     if !store.query.isEmpty {
@@ -238,21 +240,21 @@ struct BrowserView: View {
                     }
                 }.padding(.top, 6)
             }.miFont(13).frame(width: min(363, width * 0.405)).buttonStyle(.plain).padding(.bottom, 28)
-            if store.query.isEmpty {
+            if query.text.isEmpty {
                 Text("输入搜索词以搜索").foregroundStyle(.secondary).miFont(13, .medium)
                     .frame(maxWidth: .infinity, minHeight: min(363, height))
             } else {
                 VStack(alignment: .leading, spacing: 13) {
-                    Text("以下是 “\(store.query)” 的搜索结果").miFont(13).lineLimit(1)
+                    Text("以下是 “\(query.text)” 的搜索结果").miFont(13).lineLimit(1)
                         .padding(.leading, 8).frame(minHeight: 34)
-                    grid(for: .search, minHeight: height - 47)
+                    grid(for: .search, minHeight: height - 47, query: query)
                 }
             }
         }
     }
 
-    @ViewBuilder private func grid(for tab: SectionTab, minHeight: CGFloat) -> some View {
-        let results = books(for: tab)
+    @ViewBuilder private func grid(for tab: SectionTab, minHeight: CGFloat, query: BookSearch = BookSearch("")) -> some View {
+        let results = books(for: tab, query: query)
         let isSearch = tab == .search
         if results.isEmpty {
             VStack(spacing: 16) {
@@ -274,7 +276,7 @@ struct BrowserView: View {
                         if isSearch { store.recordSearch() }
                         store.panel = .book(book.id)
                     } label: {
-                        BookCell(book: book, list: list, query: isSearch ? store.query : "")
+                        BookCell(book: book, list: list, query: query)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -298,12 +300,12 @@ struct BrowserView: View {
 private struct BookCell: View {
     let book: Book
     let list: Bool
-    let query: String
+    let query: BookSearch
 
     var body: some View {
         let info = book.info
         let source = info.firstPublication ?? ""
-        let subtitle = !query.isEmpty && source.localizedStandardContains(query) ? source : info.author
+        let subtitle = !query.text.isEmpty && query.matches(source) ? source : info.author
         let layout = list ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
         layout {
             Cover(volume: book.volumes[0], id: info.coverURL == nil ? nil : book.id)
@@ -312,7 +314,7 @@ private struct BookCell: View {
                 BookTitle(info: info, size: 13, maxLogoWidth: list ? 66 : 46)
                 HStack(spacing: 2) {
                     Text(subtitle).lineLimit(1)
-                        .foregroundStyle(!query.isEmpty && subtitle.localizedStandardContains(query) ? Color.boom : .secondary)
+                        .foregroundStyle(!query.text.isEmpty && query.matches(subtitle) ? Color.boom : .secondary)
                     Spacer(minLength: 0)
                     Text("\(book.volumes.count)\(book.unit)").fixedSize().foregroundStyle(.secondary)
                 }.miFont(11)

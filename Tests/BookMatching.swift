@@ -112,7 +112,7 @@ struct BookMatchingTests {
         precondition(matches.count == 3)
         precondition(matches[0].info.firstPublication == "周刊少年 Jump" && matches[0].info.author == "Artist")
         var current = BookInfo(title: "自定义", author: "保留", publisher: "集英社", summary: "简介")
-        precondition(ComicBrand.find(for: current) == nil)
+        precondition(ComicBrand.find(for: current)?.id == "shueisha")
         matches[0].apply(to: &current, overwrite: false)
         precondition(current.author == "保留" && current.title == "自定义" && current.publisher == "集英社")
         precondition(ComicBrand.find(for: current)?.id == "weekly_shonen_jump")
@@ -125,9 +125,21 @@ struct BookMatchingTests {
         precondition(ComicBrand.find(for: refreshed!.info)?.id == "weekly_shonen_jump")
         precondition(ComicBrand.find("Jump+")?.id == "shonen_jump_plus")
         precondition(ComicBrand.find("快看漫畫")?.id == "kuaikan")
-        precondition(ComicBrand.find(for: BookInfo(publisher: "DC Comics", serialization: "周刊少年 Jump")) == nil)
+        for (name, id) in [("漫威", "marvel"), ("ＤＣ Ｃｏｍｉｃｓ", "dc"), ("Image Comics", "image_comics"),
+                           ("Dark Horse", "dark_horse"), ("集英社", "shueisha"), ("講談社", "kodansha"),
+                           ("小学館", "shogakukan"), ("東立", "tong_li")] {
+            let brand = ComicBrand.find(for: BookInfo(publisher: name))
+            precondition(brand?.id == id && brand?.isPublisher == true, name)
+            precondition(ComicBrand.find(for: BookInfo(firstPublication: name))?.id == id, name)
+        }
+        precondition(ComicBrand.find(for: BookInfo(publisher: "Marvel", firstPublication: "其他刊物"))?.id == "marvel")
+        precondition(ComicBrand.find(for: BookInfo(publisher: "DC Comics", serialization: "周刊少年 Jump"))?.id == "dc")
+        precondition(ComicBrand.find(for: BookInfo(publisher: "Image")) == nil)
+        precondition(ComicBrand.find(for: BookInfo(publisher: "DC Black Label")) == nil)
+        precondition(ComicBrand.find(for: BookInfo(publisher: "周刊少年 Jump")) == nil)
         let legacy = try JSONDecoder().decode(BookInfo.self, from: Data(#"{"title":"旧书","original":"","author":"","publisher":"DC Comics","year":"","summary":""}"#.utf8))
         precondition(legacy.title == "旧书" && legacy.firstPublication == nil)
+        precondition(ComicBrand.find(for: legacy)?.id == "dc")
 
         let ambiguous = Book(info: BookInfo(title: "同名"), volumes: [volume])
         let ambiguousRefresh = try await BookMatch.refresh(ambiguous, needsCover: false, session: session)

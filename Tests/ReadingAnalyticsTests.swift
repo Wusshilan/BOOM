@@ -3,7 +3,7 @@ import Foundation
 
 @main
 struct ReadingAnalyticsTests {
-    static func main() {
+    static func main() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
         calendar.firstWeekday = 2
@@ -56,10 +56,37 @@ struct ReadingAnalyticsTests {
         precondition(week.trend.map(\.id) == ["2024-03-11", "2024-03-12", "2024-03-13"])
         precondition(week.seconds == 120 && week.previousSeconds == 0)
 
-        precondition(analytics.records(matching: nil, limit: 2).flatMap(\.readings).map(\.id) == [yesterday.id, d.id])
-        precondition(analytics.records(matching: .day("2024-03-10"), limit: 2).flatMap(\.readings).map(\.id) == [c.id, b.id])
-        precondition(analytics.records(matching: .month("2024-02"), limit: 12).flatMap(\.readings).map(\.id) == [previousLate.id, previousEarly.id])
-        precondition(analytics.records(matching: .work(work.id, .week), limit: 12).flatMap(\.readings).map(\.id) == [yesterday.id, d.id])
+        let recent = analytics.records(matching: nil, limit: 2)
+        precondition(recent.map(\.day) == [yesterday.day, d.day])
+        precondition(recent.flatMap(\.readings).map(\.volume.id) == [second.id, first.id])
+        let day = analytics.records(matching: .day(a.day), limit: 2).flatMap(\.readings)
+        precondition(day.map(\.id) == [work.id, otherWork.id])
+        precondition(day.map(\.seconds) == [180, 30]) // Overlapping devices count only once.
+        precondition(day.map(\.volume.id) == [second.id, another.id])
+        precondition(analytics.records(matching: .day(a.day), limit: 1).first?.readings.first?.seconds == 180)
+        precondition(analytics.records(matching: .day(idle.day), limit: 2).isEmpty)
+        precondition(analytics.records(matching: .month("2024-02"), limit: 12).map(\.day) == [previousLate.day, previousEarly.day])
+        precondition(analytics.records(matching: .work(work.id, .week), limit: 12).map(\.day) == [yesterday.day, d.day])
+        let filtered = analytics.records(matching: .work(work.id, .month), limit: 12).flatMap(\.readings)
+        precondition(filtered.map(\.seconds) == [60, 60, 180])
+
+        // Old page-level history, later reopens and a return to an earlier chapter.
+        var reopened = shelf
+        reopened.readings += [record(first, date(3, 10, 17), 60), record(second, date(3, 10, 16), 120)]
+        reopened.books[0].volumes[0].page = 42
+        let saved = try JSONEncoder().encode(reopened)
+        var restored = try JSONDecoder().decode(Shelf.self, from: saved)
+        let history = ReadingAnalytics(shelf: restored, at: date(3, 13), calendar: calendar)
+        let rows = history.records(on: a.day)
+        precondition(rows.count == 2 && rows[0].seconds == 360 && rows[0].volume.id == first.id)
+        precondition(rows[0].volume.page == 42)
+        let start = date(3, 13)
+        restored.log(first.id, from: start, to: start.addingTimeInterval(10), newSession: true)
+        restored.books[0].volumes[0].page = 43
+        restored.log(first.id, from: start.addingTimeInterval(10), to: start.addingTimeInterval(25), newSession: false)
+        precondition(restored.readings.count == reopened.readings.count + 1)
+        precondition(restored.readings.last?.seconds == 25 && restored.readings.last?.page == 0)
+        precondition(restored.books[0].volumes[0].page == 43)
 
         let empty = ReadingAnalytics(shelf: Shelf(), at: date(3, 13), calendar: calendar).summary(for: .month)
         precondition(empty.seconds == 0 && empty.activeDays == 0 && empty.works.isEmpty && empty.previousSeconds == nil)

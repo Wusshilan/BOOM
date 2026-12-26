@@ -3,12 +3,16 @@ import Foundation
 struct ComicBrand {
     let id: String
     let name: String
+    let isPublisher: Bool
 
     static func find(for info: BookInfo) -> Self? {
-        info.firstPublication.flatMap { find($0) }
+        info.firstPublication.flatMap { find($0) } ?? publishersByName[normalized(info.publisher)]
     }
 
-    static func find(_ name: String) -> Self? { byName[normalized(name)] }
+    static func find(_ name: String) -> Self? {
+        let key = normalized(name)
+        return publicationsByName[key] ?? publishersByName[key]
+    }
 
     var badgeText: String {
         switch id {
@@ -33,8 +37,18 @@ struct ComicBrand {
             .filter { !$0.isWhitespace }
     }
 
-    private static let byName: [String: ComicBrand] = {
-        let entries: [(String, [String])] = [
+    private static let publishersByName = index([
+        ("marvel", ["Marvel Comics", "Marvel", "漫威", "漫威漫画", "漫威漫畫", "Marvel Comics Group", "Marvel Entertainment"]),
+        ("dc", ["DC Comics", "DC", "DC漫画", "DC漫畫", "DC Entertainment"]),
+        ("image_comics", ["Image Comics", "Image漫画", "Image漫畫"]),
+        ("dark_horse", ["Dark Horse Comics", "Dark Horse", "黑马漫画", "黑馬漫畫"]),
+        ("shueisha", ["集英社", "Shueisha", "株式会社集英社", "Shūeisha"]),
+        ("kodansha", ["讲谈社", "講談社", "Kodansha", "Kōdansha", "株式会社講談社"]),
+        ("shogakukan", ["小学馆", "小学館", "小學館", "Shogakukan", "Shōgakukan", "株式会社小学館"]),
+        ("tong_li", ["东立出版社", "東立出版社", "东立", "東立", "東立出版社有限公司", "Tong Li Publishing", "Tong Li Publishing Co., Ltd."]),
+    ], isPublisher: true)
+
+    private static let publicationsByName = index([
             ("weekly_shonen_jump", ["周刊少年 Jump", "週刊少年ジャンプ", "週刊少年Jump", "Weekly Shonen Jump", "Weekly Shōnen Jump",
                 "Jump少年周刊", "少年Jump周刊", "少年Jump週刊", "周刊少年ジャンプ", "Weekly Shounen Jump", "Shuukan Shounen Jump",
                 "Shuukan Shounen Jump (Shueisha)", "Shounen Jump (Weekly)"]),
@@ -58,15 +72,17 @@ struct ComicBrand {
             ("kakao_webtoon", ["Kakao Webtoon", "카카오웹툰"]),
             ("lezhin", ["Lezhin Comics", "레진코믹스", "Lezhin"]),
             ("naver_webtoon", ["NAVER WEBTOON", "네이버웹툰"]),
-        ]
+    ], isPublisher: false)
+
+    private static func index(_ entries: [(String, [String])], isPublisher: Bool) -> [String: ComicBrand] {
         var brands: [String: ComicBrand] = [:]
         for (id, names) in entries {
             guard let displayName = names.first else { continue }
-            let brand = ComicBrand(id: id, name: displayName)
+            let brand = ComicBrand(id: id, name: displayName, isPublisher: isPublisher)
             for name in names {
                 brands[normalized(name)] = brand
             }
         }
         return brands
-    }()
+    }
 }

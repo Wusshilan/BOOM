@@ -2,6 +2,7 @@ import SwiftUI
 
 extension Panel {
     var minimumLayoutSize: CGSize {
+        if isOnboarding { return CGSize(width: 820, height: 520) }
         if case .settings = self { return CGSize(width: 710, height: 455) }
         return CGSize(width: 690, height: 500)
     }
@@ -12,27 +13,34 @@ struct PanelBody: View {
     let panel: Panel
 
     var body: some View {
-        GeometryReader { geo in
-            let isBook = if case .book = panel { true } else { false }
-            let settings = if case .settings = panel { true } else { false }
-            Group {
-                switch panel {
-                case .cloudImport(let destination): CloudBrowser(destination: destination)
-                case .settings: PreferencesView().clipShape(RoundedRectangle(cornerRadius: 26))
-                case .groups: GroupsView()
-                case .history(let key): HistoryView(key: key)
-                case .book(let id):
-                    if let book = store.shelf.books.first(where: { $0.id == id }) { BookDetails(book: book) }
-                case .edit(let id):
-                    if let book = store.shelf.books.first(where: { $0.id == id }) { BookEditor(book: book) }
-                case .importing(let batch): ImportView(batch: batch)
-                }
+        if panel.isOnboarding {
+            content
+        } else {
+            GeometryReader { geo in
+                let isBook = if case .book = panel { true } else { false }
+                let settings = if case .settings = panel { true } else { false }
+                content
+                    .padding(settings ? 0 : 24)
+                    .frame(width: min(geo.size.width - 30, settings ? 714 : isBook ? 820 : 660),
+                           height: min(geo.size.height - 38, settings ? 514 : isBook ? 650 : 550))
+                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(settings ? 0 : 24)
-            .frame(width: min(geo.size.width - 30, settings ? 714 : isBook ? 820 : 660),
-                   height: min(geo.size.height - 38, settings ? 514 : isBook ? 650 : 550))
-            .glassEffect(.regular, in: .rect(cornerRadius: 26))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch panel {
+        case .onboarding: OnboardingView()
+        case .cloudImport(let destination): CloudBrowser(destination: destination)
+        case .settings: PreferencesView().clipShape(RoundedRectangle(cornerRadius: 26))
+        case .groups: GroupsView()
+        case .history(let key): HistoryView(key: key)
+        case .book(let id):
+            if let book = store.shelf.books.first(where: { $0.id == id }) { BookDetails(book: book) }
+        case .edit(let id):
+            if let book = store.shelf.books.first(where: { $0.id == id }) { BookEditor(book: book) }
+        case .importing(let batch): ImportView(batch: batch)
         }
     }
 }
@@ -179,8 +187,8 @@ struct HistoryView: View {
     var body: some View {
         let analytics = ReadingAnalytics(shelf: store.shelf)
         let prefix = key ?? String(year)
-        let entries = store.shelf.readings.filter { $0.day.hasPrefix(prefix) }.sorted { $0.start > $1.start }
-        let total = analytics.dailySeconds.filter { $0.key.hasPrefix(prefix) }.values.reduce(0, +)
+        let days = analytics.dailySeconds.filter { $0.key.hasPrefix(prefix) }
+        let total = days.values.reduce(0, +)
         VStack(alignment: .leading, spacing: 12) {
             PanelTitle("阅读历史")
             HStack {
@@ -196,10 +204,12 @@ struct HistoryView: View {
             Text(Reading.duration(total)).miFont(16, .semibold)
             ScrollView {
                 LazyVStack {
-                    ForEach(entries) { entry in
-                        HStack {
-                            Text(entry.day).monospacedDigit().foregroundStyle(.secondary)
-                            ReadingRow(reading: entry)
+                    ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                        ForEach(analytics.records(on: day)) { entry in
+                            HStack {
+                                Text(day).monospacedDigit().foregroundStyle(.secondary)
+                                ReadingRow(reading: entry)
+                            }
                         }
                     }
                 }

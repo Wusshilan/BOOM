@@ -27,6 +27,15 @@ struct ReadingAnalytics {
         var id: UUID { book.id }
     }
 
+    struct Record: Identifiable {
+        let book: Book
+        let volume: Volume
+        let seconds: TimeInterval
+        var id: UUID { book.id }
+    }
+
+    typealias DayRecords = (day: String, readings: [Record])
+
     enum Filter: Equatable {
         case day(String), month(String), work(UUID, ReadingPeriod)
     }
@@ -115,29 +124,51 @@ struct ReadingAnalytics {
                              works: works, trend: trend)
     }
 
-    func records(matching filter: Filter?, limit: Int) -> [(day: String, readings: [Reading])] {
-        if case .day(let day) = filter { return [(day, Array(sortedRecords(on: day).prefix(limit)))] }
+    func records(matching filter: Filter?, limit: Int) -> [DayRecords] {
         let workStart: String? = if case .work(_, let period) = filter {
             Reading.key(start(of: period), calendar: calendar)
         } else { nil }
         let eligibleDays = byDay.keys.filter { day in
             guard day <= today else { return false }
+            if case .day(let selected) = filter { return day == selected }
             if case .month(let month) = filter { return day.hasPrefix(month + "-") }
             return workStart.map { day >= $0 } ?? true
         }
+        let workID: UUID? = if case .work(let id, _) = filter { id } else { nil }
         var remaining = limit
-        var groups = [(day: String, readings: [Reading])]()
+        var groups = [DayRecords]()
         for day in eligibleDays.sorted(by: >) {
-            let readings = sortedRecords(on: day).filter { reading in
-                if case .work(let id, _) = filter { return booksByVolume[reading.volume]?.id == id }
-                return true
-            }.prefix(remaining)
-            guard !readings.isEmpty else { continue }
-            groups.append((day, Array(readings)))
-            remaining -= readings.count
-            if remaining == 0 { break }
+            guard remaining > 0 else { break }
+            let rows = records(on: day, workID: workID).prefix(remaining)
+            guard !rows.isEmpty else { continue }
+            groups.append((day, Array(rows)))
+            remaining -= rows.count
         }
         return groups
+    }
+
+    func records(on day: String, workID: UUID? = nil) -> [Record] {
+        var sessions = [UUID: [Reading]]()
+        for reading in byDay[day] ?? [] where reading.seconds > 0 || reading.finished {
+            guard let book = booksByVolume[reading.volume], workID == nil || workID == book.id else { continue }
+            sessions[book.id, default: []].append(reading)
+        }
+
+        // Use the last chapter actually read that day, even if the reader went back.
+        func earlier(_ a: Reading, _ b: Reading) -> Bool {
+            let endA = a.start.addingTimeInterval(a.seconds)
+            let endB = b.start.addingTimeInterval(b.seconds)
+            if endA != endB { return endA < endB }
+            if a.start != b.start { return a.start < b.start }
+            return a.id.uuidString < b.id.uuidString
+        }
+        let latest = sessions.values.compactMap { $0.max(by: earlier) }.sorted { earlier($1, $0) }
+        return latest.compactMap { reading in
+            guard let book = booksByVolume[reading.volume],
+                  let volume = book.volumes.first(where: { $0.id == reading.volume }),
+                  let entries = sessions[book.id] else { return nil }
+            return Record(book: book, volume: volume, seconds: Self.activeSeconds(entries))
+        }
     }
 
     func seconds(on day: String, matching filter: Filter?) -> TimeInterval {
@@ -161,11 +192,6 @@ struct ReadingAnalytics {
         // No baseline exists if the reading history starts after the comparison window.
         guard dailySeconds.contains(where: { $0.key <= to && $0.value > 0 }) else { return nil }
         return dailySeconds.filter { from <= $0.key && $0.key <= to }.values.reduce(0, +)
-    }
-
-    private func sortedRecords(on day: String) -> [Reading] {
-        (byDay[day] ?? []).filter { booksByVolume[$0.volume] != nil && ($0.seconds > 0 || $0.finished) }
-            .sorted { $0.start > $1.start }
     }
 
     static func activeSeconds(_ readings: [Reading]) -> TimeInterval {

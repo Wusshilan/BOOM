@@ -4,7 +4,7 @@ struct DashboardBooks: View {
     enum Section { case continueReading, recent, suggestion }
 
     @Environment(Library.self) private var store
-    @State private var suggestedID: UUID?
+    @State private var suggestionOffset = 0
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @Environment(\.typeScale) private var typeScale
     let section: Section
@@ -17,10 +17,7 @@ struct DashboardBooks: View {
         let inProgress = started.filter { !$0.current.completed }
         let unread = books.filter { book in book.volumes.allSatisfy { $0.lastRead == nil && !$0.completed } }
             .sorted { $0.added > $1.added }
-        let featuredUnread = inProgress.isEmpty ? unread.first : nil
-        let otherUnread = unread.dropFirst(featuredUnread == nil ? 0 : 1)
-        let recentCount = min(4, otherUnread.count > 1 ? otherUnread.count - 1 : otherUnread.count)
-        let recent = otherUnread.prefix(recentCount)
+        let featuredBook = inProgress.first ?? unread.first ?? started.first ?? books.first
         switch section {
         case .continueReading:
             if books.isEmpty {
@@ -33,10 +30,11 @@ struct DashboardBooks: View {
                         continuation(book)
                     }
                 }
-            } else if let book = featuredUnread ?? started.first ?? books.first {
+            } else if let book = featuredBook {
                 panel("开始阅读") { featured(book).dashboardSurface(Color.card.opacity(0.65)) }
             }
         case .recent:
+            let recent = books.sorted { $0.added > $1.added }.prefix(4)
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -51,13 +49,23 @@ struct DashboardBooks: View {
                 }
             }
         case .suggestion:
-            let suggestions = suggestions(from: otherUnread.dropFirst(recent.count), basedOn: started.prefix(5))
+            let candidates = books.count > 3 ? books.filter { $0.id != featuredBook?.id } : books
+            let suggestions = ReadingSuggestion.ranked(books: candidates, recent: started)
             if !suggestions.isEmpty {
-                let index = suggestions.firstIndex { $0.book.id == suggestedID } ?? 0
-                panel("阅读建议") {
-                    Divider()
-                    suggestionCard(suggestions[index], canRotate: suggestions.count > 1) {
-                        suggestedID = suggestions[(index + 1) % suggestions.count].book.id
+                let offset = suggestionOffset % suggestions.count
+                let visible = (0..<min(3, suggestions.count)).map { suggestions[(offset + $0) % suggestions.count] }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        DashboardHeading("阅读建议")
+                        Spacer(minLength: 4)
+                        if suggestions.count > 3 {
+                            Button("换一组") { suggestionOffset = (offset + 3) % suggestions.count }
+                                .buttonStyle(.link).miFont(11)
+                        }
+                    }
+                    ForEach(visible) { suggestion in
+                        Divider()
+                        suggestionCard(suggestion)
                     }
                 }
             }
@@ -149,40 +157,17 @@ struct DashboardBooks: View {
         }.buttonStyle(.plain).accessibilityLabel("\(book.info.title)详情")
     }
 
-    private struct Suggestion {
-        let book: Book
-        let reason: String
-        let relevance: Int
-    }
-
-    private func suggestions(from books: ArraySlice<Book>, basedOn recent: ArraySlice<Book>) -> [Suggestion] {
-        books.map { book in
-            let author = book.info.author.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !author.isEmpty, let other = recent.first(where: {
-                $0.info.author.trimmingCharacters(in: .whitespacesAndNewlines).localizedCaseInsensitiveCompare(author) == .orderedSame
-            }) {
-                return Suggestion(book: book, reason: "和《\(other.info.title)》是同一位作者", relevance: 2)
-            }
-            if let group = recent.lazy.flatMap({ book.groups.intersection($0.groups).sorted() }).first {
-                return Suggestion(book: book, reason: "来自你最近在读的「\(group)」分组", relevance: 1)
-            }
-            return Suggestion(book: book, reason: "这本入库有一阵子了，还没开读", relevance: 0)
-        }.sorted {
-            if $0.relevance != $1.relevance { return $0.relevance > $1.relevance }
-            return $0.book.added < $1.book.added
-        }
-    }
-
-    private func suggestionCard(_ suggestion: Suggestion, canRotate: Bool, rotate: @escaping () -> Void) -> some View {
+    private func suggestionCard(_ suggestion: ReadingSuggestion) -> some View {
         let book = suggestion.book
+        let volume = book.current
+        let target = volume.completed ? book.volumes[0] : volume
         return HStack(alignment: .top, spacing: 11) {
-            detailsCover(book, volume: book.current, width: 44, height: 66)
+            detailsCover(book, volume: target, width: 44, height: 66)
             VStack(alignment: .leading, spacing: 5) {
                 Text(book.info.title).miFont(13, .semibold).lineLimit(2)
-                Text(suggestion.reason).miFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    Button("开始阅读") { store.open(book.current) }
-                    if canRotate { Button("换一本", action: rotate).foregroundStyle(.secondary) }
+                Text(suggestion.reason.text).miFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button(action(for: book, volume: volume)) {
+                    store.open(target, at: volume.completed ? 0 : nil)
                 }.buttonStyle(.link).miFont(11).padding(.top, 3)
             }
             Spacer(minLength: 0)

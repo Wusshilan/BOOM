@@ -57,10 +57,16 @@ struct BOOMApp: App {
                 Button("设置…") { store.panel = .settings }.keyboardShortcut(",")
                     .disabled(store.busy || store.panel != nil)
             }
+            CommandGroup(after: .help) {
+                Button("开始引导…") { store.panel = .onboarding }
+                    .disabled(store.busy || store.panel != nil || store.reading != nil)
+            }
             CommandMenu("导航") {
-                Button("首页") { navigate(.home) }.keyboardShortcut("1")
-                Button("书库") { navigate(.books) }.keyboardShortcut("2")
-                Button("搜索") { navigate(.search) }.keyboardShortcut("f")
+                Group {
+                    Button("首页") { navigate(.home) }.keyboardShortcut("1")
+                    Button("书库") { navigate(.books) }.keyboardShortcut("2")
+                    Button("搜索") { navigate(.search) }.keyboardShortcut("f")
+                }.disabled(store.panel?.isOnboarding == true)
             }
         }
     }
@@ -83,9 +89,10 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var store = store
+        let readingLocation = store.reading.flatMap { store.shelf.locate($0) }
         ZStack {
             Group {
-                if let id = store.reading, let at = store.shelf.locate(id) {
+                if let at = readingLocation {
                     let book = store.shelf.books[at.book]
                     ReaderView(book: book, volume: book.volumes[at.volume])
                         .id(book.id)
@@ -97,12 +104,20 @@ struct MainView: View {
             .disabled(store.panel != nil || store.busy)
             .accessibilityHidden(store.panel != nil || store.busy)
             if let panel = store.panel {
-                Color.black.opacity(0.14).ignoresSafeArea().onTapGesture { store.panel = nil }
+                if !panel.isOnboarding {
+                    Color.black.opacity(0.14).ignoresSafeArea().onTapGesture { store.panel = nil }
+                }
                 InterfaceScale(minimumSize: panel.minimumLayoutSize) {
                     PanelBody(panel: panel)
                 }
+                .ignoresSafeArea(.container, edges: panel.isOnboarding ? .top : [])
                 .id(panel.id)
-                .onExitCommand { store.panel = nil }
+                .disabled(store.busy)
+                .onExitCommand {
+                    if store.busy { store.cancelScan() }
+                    else if panel.isOnboarding { store.finishOnboarding() }
+                    else { store.panel = nil }
+                }
             }
             if store.busy {
                 Color.black.opacity(0.12).ignoresSafeArea()
@@ -118,6 +133,11 @@ struct MainView: View {
                     .stroke(Color.boom, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
                     .padding(10).allowsHitTesting(false)
             }
+        }
+        .background {
+            ReaderWindowButtons(isReading: readingLocation != nil)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         }
         .onChange(of: icon, initial: true) { _, selected in
             NSApp.applicationIconImage = selected.dockImage
@@ -155,6 +175,77 @@ struct MainView: View {
             store.input()
             store.requestSync(automatic: true)
         } else { store.tick(pause: true) }
+    }
+}
+
+private struct ReaderWindowButtons: NSViewRepresentable {
+    let isReading: Bool
+
+    func makeNSView(context: Context) -> Observer { Observer() }
+
+    func updateNSView(_ view: Observer, context: Context) {
+        view.isReading = isReading
+    }
+
+    final class Observer: NSView {
+        var isReading = false {
+            didSet {
+                guard isReading != oldValue else { return }
+                updateButtons()
+                DispatchQueue.main.async { [weak self] in self?.updateButtons() }
+            }
+        }
+        private var hiddenButtons = Set<NSButton>()
+        private var enteringFullScreen = false
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if let window {
+                NotificationCenter.default.removeObserver(self, name: nil, object: window)
+                restoreButtons()
+                enteringFullScreen = false
+            }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(willEnterFullScreen),
+                               name: NSWindow.willEnterFullScreenNotification, object: window)
+            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                center.addObserver(self, selector: #selector(fullScreenDidChange), name: name, object: window)
+            }
+            center.addObserver(self, selector: #selector(updateButtons), name: NSWindow.didUpdateNotification, object: window)
+            updateButtons()
+        }
+
+        @objc private func willEnterFullScreen() {
+            enteringFullScreen = true
+            restoreButtons()
+        }
+
+        @objc private func fullScreenDidChange() {
+            enteringFullScreen = false
+            updateButtons()
+        }
+
+        @objc private func updateButtons() {
+            guard isReading, let window, !enteringFullScreen, !window.styleMask.contains(.fullScreen) else {
+                restoreButtons()
+                return
+            }
+            for type: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(type), !button.isHidden else { continue }
+                hiddenButtons.insert(button)
+                button.isHidden = true
+            }
+        }
+
+        private func restoreButtons() {
+            for button in hiddenButtons { button.isHidden = false }
+            hiddenButtons.removeAll()
+        }
     }
 }
 

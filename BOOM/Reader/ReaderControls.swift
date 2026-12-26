@@ -55,6 +55,7 @@ struct ReaderOptions: View {
     @Binding var separateCover: Bool
     @Binding var fit: PaperFit
     @Binding var background: PaperColor
+    @Binding var coverBlur: CoverBlurTone
     let openPaper: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("paperSimulation") private var paperEnabled = true
@@ -64,6 +65,14 @@ struct ReaderOptions: View {
             option("阅读模式") {
                 ReaderSegments(label: "阅读模式", selection: $mode, options: DisplayMode.allCases.map { ($0, $0.title) })
             }
+            Divider()
+            option("封面模糊背景") {
+                ReaderSegments(label: "封面模糊背景", selection: $coverBlur,
+                               options: CoverBlurTone.allCases.map { ($0, $0.title) })
+            }
+            Text("在每卷第 1 页生效。双页模式需开启「封面单独显示」。")
+                .miFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, -7)
             if mode != .scrolling {
                 HStack(spacing: 16) {
                     Toggle("从右向左", isOn: $rightToLeft)

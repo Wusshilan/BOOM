@@ -19,6 +19,7 @@ struct PreferencesView: View {
     }
 
     @State var section: Section = .appearance
+    @State private var aboutPage: AboutPage?
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @Environment(\.colorScheme) private var scheme
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -30,7 +31,10 @@ struct PreferencesView: View {
                     .padding(.bottom, 10)
                 ForEach(Section.allCases, id: \.self) { item in
                     let selected = item == section
-                    Button { section = item } label: {
+                    Button {
+                        section = item
+                        aboutPage = nil
+                    } label: {
                         HStack(spacing: 10) {
                             Image(systemName: item.symbol).font(.system(size: 15, weight: .medium))
                                 .frame(width: 21)
@@ -57,8 +61,19 @@ struct PreferencesView: View {
             .padding(.horizontal, 12).padding(.vertical, 16).frame(width: 157)
             Divider()
             VStack(spacing: 0) {
-                PanelTitle(section.rawValue).frame(height: 40)
-                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
+                HStack(spacing: 10) {
+                    if aboutPage != nil {
+                        Button { aboutPage = nil } label: {
+                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.glass).buttonBorderShape(.circle)
+                        .help("返回关于").accessibilityLabel("返回关于")
+                    }
+                    PanelTitle(aboutPage?.rawValue ?? section.rawValue)
+                }
+                .frame(height: 40)
+                .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         switch section {
@@ -73,7 +88,12 @@ struct PreferencesView: View {
                             Text("书脊阴影和纸面弧度仅用于双页模式。")
                                 .miFont(12).foregroundStyle(.secondary)
                         case .shortcuts: ShortcutGuide()
-                        case .about: AboutPreferences(icon: icon, version: version)
+                        case .about:
+                            if let aboutPage {
+                                AboutDetail(page: aboutPage)
+                            } else {
+                                AboutPreferences(icon: icon, version: version, page: $aboutPage)
+                            }
                         }
                     }
                     .miFont(13)
@@ -81,14 +101,14 @@ struct PreferencesView: View {
                     .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .id(section)
+                .id(aboutPage?.rawValue ?? section.rawValue)
             }
             .background((scheme == .dark ? Color.black : Color.white).opacity(scheme == .dark ? 0.21 : 0.46))
         }
     }
 }
 
-private struct PreferenceGroup<Content: View>: View {
+struct PreferenceGroup<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
 
@@ -111,28 +131,12 @@ private struct PreferenceGroup<Content: View>: View {
 private struct AboutPreferences: View {
     let icon: AppIcon
     let version: String?
+    @Binding var page: AboutPage?
 
     private let email = "chiyentse@icloud.com"
     private let githubURL = URL(string: "https://github.com/Wusshilan")
     private let xiaohongshuURL = URL(string: "https://xhslink.com/o/7cFUoGPXedX")
-
-    private struct Release {
-        let version: String
-        let changes: [String]
-    }
-
-    private static let releases = [
-        Release(version: "0.1.6", changes: [
-            "更新「关于」页的版本显示，新增 GitHub 和小红书主页链接。",
-        ]),
-        Release(version: "0.1", changes: [
-            "支持拖入本地漫画，按作品和分卷整理书库。",
-            "支持单页、双页和竖向滚动阅读，以及仿真翻页。",
-            "在首页查看续读位置、阅读历史、统计和热力图。",
-            "支持通过 WebDAV 导入漫画和同步书库。",
-            "新增「关于」页，集中显示版本、联系方式和更新日志。",
-        ]),
-    ]
+    private let websiteURL = URL(string: "https://boom.fontsopen.com/")
 
     var body: some View {
         HStack(spacing: 14) {
@@ -167,28 +171,45 @@ private struct AboutPreferences: View {
                 if let githubURL { Link("GitHub", destination: githubURL) }
                 if let xiaohongshuURL { Link("小红书", destination: xiaohongshuURL) }
             }
+            Divider()
+            pageLink(.support)
         }
 
-        PreferenceGroup("更新日志") {
-            ForEach(Self.releases, id: \.version) { release in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("版本 \(release.version)").miFont(13, .semibold)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(release.changes, id: \.self) { change in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("•").accessibilityHidden(true)
-                            Text(change).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .foregroundStyle(.secondary)
-                    }
+        PreferenceGroup("应用信息") {
+            HStack {
+                Label("官方网站", systemImage: "globe")
+                Spacer()
+                if let websiteURL {
+                    Link("boom.fontsopen.com", destination: websiteURL)
                 }
             }
+            ForEach(AboutPage.allCases.filter { $0 != .support }, id: \.self) { destination in
+                Divider()
+                pageLink(destination)
+            }
         }
+
+        DeveloperCard()
+            .frame(maxWidth: .infinity)
+            .padding(.top, 16)
 
         Text(verbatim: "Copyright © 2026 Ryan Gee. All rights reserved.")
             .miFont(11)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
+    }
+
+    private func pageLink(_ destination: AboutPage) -> some View {
+        Button { page = destination } label: {
+            HStack {
+                Label(destination.rawValue, systemImage: destination.symbol)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -301,14 +322,46 @@ private struct LibraryPreferences: View {
     }
 }
 
-private struct ReadingPreferences: View {
-    @AppStorage("paperColor") private var background = PaperColor.ink
-    @AppStorage("pageFit") private var fit = PaperFit.fit
+struct NewComicPreferences: View {
+    @Environment(\.controlSize) private var size
     @AppStorage("defaultMode") private var mode = DisplayMode.single
     @AppStorage("defaultDirection") private var direction = ReadingDirection.automatic
     @AppStorage("defaultSeparateCover") private var separateCover = true
+
+    var body: some View {
+        HStack {
+            Text("阅读模式")
+            Spacer()
+            ReaderSegments(label: "阅读模式", selection: $mode,
+                           options: DisplayMode.allCases.map { ($0, $0.title) }, compact: size == .small).fixedSize()
+        }
+        segments("翻页方向", $direction, ReadingDirection.allCases)
+        switchRow("双页时单独显示封面", isOn: $separateCover)
+        Text("「自动」优先使用文件中的翻页方向。每部漫画的读法都可以在阅读时单独调整。")
+            .miFont(size == .small ? 11 : 12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ReadingHabits: View {
     @AppStorage("hideReaderControls") private var hideControls = false
     @AppStorage("idleMinutes") private var idle = 5
+
+    var body: some View {
+        switchRow("进入阅读器时隐藏工具栏", isOn: $hideControls)
+        Divider()
+        HStack {
+            Text("无操作后暂停计时")
+            Spacer()
+            Picker("无操作后暂停计时", selection: $idle) {
+                ForEach(Preferences.idleMinutes, id: \.self) { Text("\($0) 分钟").tag($0) }
+            }.labelsHidden().fixedSize().controlSize(.regular)
+        }
+    }
+}
+
+private struct ReadingPreferences: View {
+    @AppStorage("paperColor") private var background = PaperColor.ink
+    @AppStorage("pageFit") private var fit = PaperFit.fit
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -328,29 +381,8 @@ private struct ReadingPreferences: View {
                 Text("系统已开启「减少动态效果」，翻页时直接切换。").miFont(11).foregroundStyle(.secondary)
             }
         }
-        PreferenceGroup("新导入的漫画") {
-            HStack {
-                Text("阅读模式")
-                Spacer()
-                ReaderSegments(label: "阅读模式", selection: $mode,
-                               options: DisplayMode.allCases.map { ($0, $0.title) }, compact: true).fixedSize()
-            }
-            segments("翻页方向", $direction, ReadingDirection.allCases)
-            switchRow("双页时单独显示封面", isOn: $separateCover)
-            Text("自动方向优先读取文件信息。已有作品可在阅读工具栏中单独调整。")
-                .miFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        PreferenceGroup("阅读习惯") {
-            switchRow("进入阅读器时隐藏工具栏", isOn: $hideControls)
-            Divider()
-            HStack {
-                Text("无操作后暂停计时")
-                Spacer()
-                Picker("无操作后暂停计时", selection: $idle) {
-                    ForEach(Preferences.idleMinutes, id: \.self) { Text("\($0) 分钟").tag($0) }
-                }.labelsHidden().fixedSize().controlSize(.regular)
-            }
-        }
+        PreferenceGroup("新导入的漫画") { NewComicPreferences() }
+        PreferenceGroup("阅读习惯") { ReadingHabits() }
         PreferenceGroup("阅读手势") { ReaderGestureControls() }
     }
 }

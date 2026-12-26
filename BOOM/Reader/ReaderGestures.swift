@@ -12,11 +12,12 @@ struct ReaderGestureControls: View {
     private var gestures = ReaderGestures()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 16) {
             Toggle("双击放大／还原", isOn: gestures.$doubleTapZoom)
             Toggle("长按拖动进度", isOn: gestures.$holdToSeek)
         }
         .toggleStyle(.switch).controlSize(.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

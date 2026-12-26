@@ -26,16 +26,6 @@ func lettering(_ fill: String, stroke: Int, dx: Int = 0, dy: Int = 0) -> String 
     }.joined()
 }
 
-var dots = ""
-for row in -7...7 {
-    for col in -4...4 {
-        let x = 251 + Double(col) * 70 + Double(row % 2) * 35
-        let y = 257 + Double(row) * 35
-        let r = max(6, min(22, 34 - hypot(x-251,y-257)*0.082))
-        dots += ##"<circle cx="\##(x)" cy="\##(y)" r="\##(r)" fill="#126BC9"/>"##
-    }
-}
-
 let outline = #"<path transform="translate(4 9)" d="\#(balloon)" stroke="black" stroke-width="10" stroke-linejoin="round"/><path d="\#(balloon)" stroke="black" stroke-width="12" stroke-linejoin="round"/>"#
 let bubble = #"<path d="\#(balloon)" fill="white"/>"#
 let logo = outline + bubble + lettering("black", stroke: 15, dx: 4, dy: 6)
@@ -43,6 +33,7 @@ let logo = outline + bubble + lettering("black", stroke: 15, dx: 4, dy: 6)
 
 let temp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 defer { try? FileManager.default.removeItem(at: temp) }
+let mainArtwork = NSImage(contentsOfFile: "website/assets/boom-icon.png")!
 for name in ["AppIcon", "Plain"] {
     let folder = temp.appending(path: name + ".iconset")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -52,18 +43,20 @@ for name in ["AppIcon", "Plain"] {
             let svg = """
             <svg xmlns="http://www.w3.org/2000/svg" width="\(pixels)" height="\(pixels)" viewBox="0 0 512 512">
             <rect width="512" height="512" fill="#008CFF"/>
-            \(name == "AppIcon" ? dots : "")
             <g transform="translate(256 256) scale(\(pixels <= 64 ? 0.966 : 0.934)) translate(-253 -255)">\(logo)</g></svg>
             """
-            let image = NSImage(data: Data(svg.utf8))!
+            let image = name == "AppIcon" ? mainArtwork : NSImage(data: Data(svg.utf8))!
             let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
                                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             let rect = NSRect(x: 0, y: 0, width: pixels, height: pixels)
-            let radius = rect.width * 0.223
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+            if name == "Plain" {
+                let radius = rect.width * 0.223
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+            }
+            NSGraphicsContext.current?.imageInterpolation = .high
             image.draw(in: rect)
             NSGraphicsContext.restoreGraphicsState()
             let file = "icon_\(size)x\(size)" + (scale == 2 ? "@2x" : "") + ".png"

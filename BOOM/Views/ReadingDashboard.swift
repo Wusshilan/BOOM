@@ -233,7 +233,7 @@ struct ReadingDashboard: View {
         }
     }
 
-    private func limited(_ groups: [(day: String, readings: [Reading])], to limit: Int) -> [(day: String, readings: [Reading])] {
+    private func limited(_ groups: [ReadingAnalytics.DayRecords], to limit: Int) -> [ReadingAnalytics.DayRecords] {
         var remaining = limit
         return groups.compactMap { group in
             let rows = group.readings.prefix(remaining)

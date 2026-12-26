@@ -23,7 +23,7 @@ struct BookInfo: Codable, Equatable {
     var title = ""
     var original = ""
     var author = ""
-    // Preserve existing shelf and embedded metadata. Only firstPublication drives the source badge.
+    // Preserve the embedded publisher separately from the first publication.
     var publisher = ""
     var serialization: String?
     var firstPublication: String?
@@ -86,14 +86,70 @@ struct Book: Identifiable, Codable, Equatable {
         return volumes.first(where: { !$0.completed }) ?? last ?? volumes[0]
     }
 
-    func label(_ volume: Volume) -> String {
-        let index = volumes.firstIndex { $0.id == volume.id } ?? 0
-        return "第 \(index + 1) \(unit)"
+    // A series can include a prologue explicitly numbered #0, #00 or #000.
+    var firstVolumeNumber: Int {
+        guard let name = volumes.first?.name, let hash = name.lastIndex(of: "#") else { return 1 }
+        let suffix = name[name.index(after: hash)...]
+        return !suffix.isEmpty && suffix.allSatisfy { $0 == "0" } ? 0 : 1
     }
 
-    func matches(_ query: String) -> Bool {
+    func label(_ volume: Volume) -> String {
+        let index = volumes.firstIndex { $0.id == volume.id } ?? 0
+        return "第 \(index + firstVolumeNumber) \(unit)"
+    }
+
+    func matches(_ query: BookSearch) -> Bool {
         let fields = [info.title, info.original, info.author, info.firstPublication ?? ""] + volumes.map(\.name)
-        return fields.contains { $0.localizedStandardContains(query) }
+        return fields.contains(where: query.matches)
+    }
+}
+
+struct BookSearch {
+    let text: String
+    private let pinyin: String?
+
+    init(_ query: String) {
+        text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Self.words(text).joined()
+        pinyin = !key.isEmpty && key.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) } ? key : nil
+    }
+
+    func matches(_ field: String) -> Bool {
+        if text.isEmpty || field.localizedStandardContains(text) { return true }
+        guard let pinyin, field.unicodeScalars.contains(where: { $0.properties.isIdeographic }) else { return false }
+        let keys = Self.keys(for: field)
+        return keys.full.contains(pinyin) || keys.initials.contains(pinyin)
+    }
+
+    private static let cache: NSCache<NSString, Keys> = {
+        let cache = NSCache<NSString, Keys>()
+        cache.countLimit = 4096
+        return cache
+    }()
+
+    private final class Keys {
+        let full: String
+        let initials: String
+
+        init(_ words: [Substring]) {
+            full = words.joined()
+            initials = String(words.compactMap(\.first))
+        }
+    }
+
+    private static func keys(for field: String) -> Keys {
+        let key = field as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        let keys = Keys(words(field.applyingTransform(.mandarinToLatin, reverse: false) ?? field))
+        cache.setObject(keys, forKey: key)
+        return keys
+    }
+
+    private static func words(_ text: String) -> [Substring] {
+        text.folding(options: .widthInsensitive, locale: nil).lowercased()
+            .decomposedStringWithCanonicalMapping.replacingOccurrences(of: "u\u{0308}", with: "v", options: .literal)
+            .folding(options: .diacriticInsensitive, locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }
     }
 }
 
@@ -103,7 +159,8 @@ struct Reading: Codable, Identifiable, Equatable {
     var day: String
     var start: Date
     var seconds: TimeInterval = 0
-    var page: Int
+    // Older libraries and WebDAV clients require this key. Only Volume tracks the resume page.
+    private(set) var page = 0
     var finished = false
 
     static func key(_ date: Date, calendar: Calendar = .current) -> String {
@@ -132,7 +189,7 @@ struct Shelf: Codable {
         return nil
     }
 
-    mutating func log(_ id: UUID, page: Int, from start: Date, to end: Date, newSession: Bool, finished: Bool = false) {
+    mutating func log(_ id: UUID, from start: Date, to end: Date, newSession: Bool, finished: Bool = false) {
         let calendar = Calendar.current
         var cursor = start
         repeat {
@@ -140,11 +197,10 @@ struct Shelf: Codable {
             let midnight = calendar.dateInterval(of: .day, for: cursor)?.end ?? end
             let to = min(midnight, end)
             if newSession && cursor == start || readings.last?.volume != id || readings.last?.day != day {
-                readings.append(Reading(volume: id, day: day, start: cursor, page: page))
+                readings.append(Reading(volume: id, day: day, start: cursor))
             }
             let last = readings.count - 1
             readings[last].seconds += max(0, to.timeIntervalSince(cursor))
-            readings[last].page = page
             if to == end && finished { readings[last].finished = true }
             cursor = to
         } while cursor < end

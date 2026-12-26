@@ -61,6 +61,7 @@ struct BookEditor: View {
                     TextField("书名", text: $book.info.title)
                     TextField("原名或别名", text: $book.info.original)
                     TextField("作者", text: $book.info.author)
+                    TextField("出版社", text: $book.info.publisher)
                     TextField("首发平台或刊物", text: Binding(
                         get: { book.info.firstPublication ?? "" },
                         set: { book.info.firstPublication = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
