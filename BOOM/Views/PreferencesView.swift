@@ -112,8 +112,9 @@ private struct AboutPreferences: View {
     let icon: AppIcon
     let version: String?
 
-    private let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     private let email = "chiyentse@icloud.com"
+    private let githubURL = URL(string: "https://github.com/Wusshilan")
+    private let xiaohongshuURL = URL(string: "https://xhslink.com/o/7cFUoGPXedX")
 
     private struct Release {
         let version: String
@@ -121,6 +122,9 @@ private struct AboutPreferences: View {
     }
 
     private static let releases = [
+        Release(version: "0.1.6", changes: [
+            "更新「关于」页的版本显示，新增 GitHub 和小红书主页链接。",
+        ]),
         Release(version: "0.1", changes: [
             "支持拖入本地漫画，按作品和分卷整理书库。",
             "支持单页、双页和竖向滚动阅读，以及仿真翻页。",
@@ -136,10 +140,8 @@ private struct AboutPreferences: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("BOOM!").font(.system(size: 24, weight: .bold, design: .rounded))
-                if let version, let build {
-                    Text("版本 \(version)（构建 \(build)）").foregroundStyle(.secondary)
-                } else if let version {
-                    Text("版本 \(version)").foregroundStyle(.secondary)
+                if let version {
+                    Text(verbatim: "Version \(version)").foregroundStyle(.secondary)
                 }
             }
         }
@@ -157,6 +159,13 @@ private struct AboutPreferences: View {
                 if let destination = URL(string: "mailto:\(email)") {
                     Link(email, destination: destination).help("打开邮件应用")
                 }
+            }
+            Divider()
+            HStack(spacing: 14) {
+                Text("个人主页")
+                Spacer(minLength: 12)
+                if let githubURL { Link("GitHub", destination: githubURL) }
+                if let xiaohongshuURL { Link("小红书", destination: xiaohongshuURL) }
             }
         }
 

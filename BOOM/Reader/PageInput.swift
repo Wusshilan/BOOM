@@ -1,11 +1,12 @@
 import SwiftUI
 
 struct PageInput: NSViewRepresentable {
+    var canInteract: () -> Bool
     var down: (CGPoint) -> Void
     var drag: (CGPoint) -> Void
     var up: (CGPoint, CGFloat) -> Void
     var cancel: () -> Void
-    var magnify: (CGFloat) -> Void
+    var magnify: (CGFloat, CGPoint) -> Void
     var panOrTurn: (CGSize, Bool) -> Void
     var key: (UInt16) -> Bool
     var doubleTapEnabled: Bool
@@ -53,6 +54,7 @@ struct PageInput: NSViewRepresentable {
         }
 
         private func begin(_ p: CGPoint, _ time: Double) {
+            guard events?.canInteract() == true else { return }
             window?.makeFirstResponder(self)
             hold?.cancel()
             secondTap = false
@@ -62,6 +64,7 @@ struct PageInput: NSViewRepresentable {
                 clearPendingTap()
                 if secondTap { events?.cancel() }
                 else { events?.up(pendingTap.point, 0) }
+                guard events?.canInteract() == true else { return }
             }
             pressOrigin = p
             seeking = false
@@ -73,7 +76,8 @@ struct PageInput: NSViewRepresentable {
             events?.down(p)
             if events?.holdToSeekEnabled == true {
                 let action = DispatchWorkItem { [weak self] in
-                    guard let self, inContact, events?.holdToSeekEnabled == true else { return }
+                    guard let self, inContact, events?.canInteract() == true,
+                          events?.holdToSeekEnabled == true else { return }
                     seeking = events?.beginSeeking(pressOrigin) == true
                 }
                 hold = action
@@ -84,11 +88,15 @@ struct PageInput: NSViewRepresentable {
         private func move(_ p: CGPoint, _ time: Double) {
             guard inContact else { return }
             if seeking { events?.seek(p); return }
-            if hypot(p.x - pressOrigin.x, p.y - pressOrigin.y) >= 5 { moved = true }
-            if hypot(p.x - pressOrigin.x, p.y - pressOrigin.y) > ReaderGestures.holdTolerance {
+            guard events?.canInteract() == true else { abortContact(); return }
+            let travel = hypot(p.x - pressOrigin.x, p.y - pressOrigin.y)
+            // Don't start a pan or a curl while this can still become a long press.
+            if hold != nil {
+                guard travel > ReaderGestures.holdTolerance else { return }
                 hold?.cancel()
                 hold = nil
             }
+            if travel >= 5 { moved = true }
             if time > timestamp {
                 speed = (p.x - previous.x) / (time - timestamp)
                 timestamp = time
@@ -107,6 +115,7 @@ struct PageInput: NSViewRepresentable {
                 events?.endSeeking(p)
                 return
             }
+            guard events?.canInteract() == true else { return }
             if events?.doubleTapEnabled == true && !moved && hypot(p.x - pressOrigin.x, p.y - pressOrigin.y) < 7 {
                 if secondTap {
                     events?.cancel()
@@ -116,6 +125,7 @@ struct PageInput: NSViewRepresentable {
                     let action = DispatchWorkItem { [weak self] in
                         guard let self, let pendingTap else { return }
                         clearPendingTap()
+                        guard events?.canInteract() == true else { return }
                         events?.up(pendingTap.point, 0)
                     }
                     tap = action
@@ -159,11 +169,19 @@ struct PageInput: NSViewRepresentable {
         }
 
         override func magnify(with event: NSEvent) {
+            guard !seeking, events?.canInteract() == true else { return }
             if event.phase == .began { abortContact(); events?.cancel() }
-            events?.magnify(1 + event.magnification)
+            events?.magnify(1 + event.magnification, point(event))
+        }
+
+        override func smartMagnify(with event: NSEvent) {
+            guard !seeking, events?.canInteract() == true, events?.doubleTapEnabled == true else { return }
+            abortContact()
+            events?.doubleTap(point(event))
         }
 
         override func scrollWheel(with event: NSEvent) {
+            guard !inContact, events?.canInteract() == true else { return }
             if pendingTap != nil { abortContact() }
             let x = event.scrollingDeltaX
             let y = event.scrollingDeltaY
@@ -187,10 +205,12 @@ struct PageInput: NSViewRepresentable {
             lastDirect = event.timestamp
             let touches = event.touches(matching: .touching, in: self).filter { $0.type == .direct }
             if touches.count >= 2 {
+                guard !seeking, events?.canInteract() == true else { return }
                 abortContact()
                 let points = touches.prefix(2).map { $0.location(in: self) }
                 let next = max(1, hypot(points[0].x - points[1].x, points[0].y - points[1].y))
-                if let distance { events?.magnify(next / distance) } else { events?.cancel() }
+                let center = CGPoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2)
+                if let distance { events?.magnify(next / distance, center) } else { events?.cancel() }
                 distance = next
             } else if let touch = touches.first, distance == nil {
                 if touch.phase == .began { begin(touch.location(in: self), event.timestamp) }

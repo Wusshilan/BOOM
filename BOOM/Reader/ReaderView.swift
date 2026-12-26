@@ -45,11 +45,15 @@ struct ReaderView: View {
         let volume: UUID
         let page: Int
     }
-    @State private var scrollTo: Location?
+    @State private var scrollPosition = ScrollPosition(idType: Location.self)
+    @State private var scrollOffset = CGPoint.zero
+    private var scrollTo: Location? { scrollPosition.viewID(type: Location.self) }
     @State private var visibleLocations = Set<Location>()
     @State private var scrollReady = false
     @State private var scrollZoom: CGFloat = 1
     @State private var scrollZoomStart: CGFloat = 1
+    @State private var displayedScrollZoom: CGFloat = 1
+    @State private var scrollFocus = CGPoint.zero
 
     private struct Turn {
         let destination: Int
@@ -91,6 +95,9 @@ struct ReaderView: View {
     private var pages: [Int] { group(at: volume.page) }
     private var start: Int { pages[0] }
     private var canAnimate: Bool { !reduceMotion && pageAnimation != .none && zoom == 1 }
+    private var menuVisible: Bool { store.controlsVisible || readerPanel != nil }
+    private var pageInputEnabled: Bool { !menuVisible && pageSeek == nil && !scrollHold && !finished && problem == nil }
+    private var zoomMotion: Animation? { reduceMotion ? nil : .smooth(duration: 0.28) }
     private var paper: Color { background.color }
     private var visibleImages: [Int: CGImage] { imageVolume == volume.id ? images : store.transitionPages }
     private var aiDisplayLocked: Bool { turn != nil || animating || crossing }
@@ -124,13 +131,19 @@ struct ReaderView: View {
                 paper.ignoresSafeArea()
                 if book.mode == .scrolling {
                     continuous(geo.size)
-                        .allowsHitTesting(readerPanel == nil)
+                        .allowsHitTesting(!menuVisible)
+                        .accessibilityHidden(!pageInputEnabled)
                 } else {
                     paginated(geo.size)
-                        .allowsHitTesting(readerPanel == nil)
+                        .allowsHitTesting(!menuVisible)
+                        .accessibilityHidden(!pageInputEnabled)
                         .task(id: readKey) { await loadPages() }
                 }
-                if store.controlsVisible || pageSeek != nil { readerChrome(geo.size) }
+                if menuVisible || pageSeek != nil {
+                    readerChrome(geo.size)
+                        .allowsHitTesting(menuVisible)
+                        .transition(.opacity)
+                }
                 if let label = store.transitionLabel {
                     Text(label).miFont(13, .medium)
                         .padding(.horizontal, 14).padding(.vertical, 7)
@@ -175,7 +188,10 @@ struct ReaderView: View {
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(background.scheme)
         .onChange(of: style.enabled) { cancelTurn() }
-        .onChange(of: fit) { cancelTurn(); resetZoom() }
+        .onChange(of: fit) {
+            cancelTurn()
+            withAnimation(zoomMotion) { resetZoom() }
+        }
         .onChange(of: store.active) { if !store.active { cancelTurn() } }
         .onChange(of: gestures.holdToSeek) { if pageSeek?.source != .slider { pageSeek = nil } }
         .onChange(of: pageAnimation) { cancelTurn() }
@@ -187,6 +203,7 @@ struct ReaderView: View {
             problem = nil
             scrollZoom = 1
             scrollZoomStart = 1
+            displayedScrollZoom = 1
             if book.mode != .scrolling { scrollReady = false; visibleLocations.removeAll() }
         }
         .onChange(of: store.controlsVisible) { if !store.controlsVisible { readerPanel = nil } }
@@ -204,7 +221,7 @@ struct ReaderView: View {
             // keeps the input view, including any gesture or queued turns, alive.
             if automaticDestination != volume.id {
                 cancelTurn()
-                if book.mode == .scrolling { scrollTo = Location(volume: volume.id, page: volume.page) }
+                if book.mode == .scrolling { scrollPosition.scrollTo(id: Location(volume: volume.id, page: volume.page), anchor: .top) }
             }
             automaticDestination = nil
             if book.mode == .scrolling {
@@ -239,6 +256,7 @@ struct ReaderView: View {
         .onExitCommand {
             if pageSeek != nil { finishSeek(commit: false) }
             else if readerPanel != nil { dismissPanel() }
+            else if store.controlsVisible { toggleControls() }
             else { store.closeReader() }
         }
     }
@@ -313,7 +331,7 @@ struct ReaderView: View {
     // The reading area is the sheet. Only the artwork inside it pans or zooms.
     private func visibleSheet(_ indices: [Int], imageSize: CGSize, window: CGSize,
                               translation: CGSize = .zero, scale: CGFloat = 1) -> some View {
-        let origin = initialOffset(imageSize, window)
+        let origin = ReaderZoom(viewport: window, image: imageSize, rightToLeft: book.rightToLeft).origin
         return sheet(indices, size: imageSize)
             .scaleEffect(scale)
             .offset(x: translation.width + origin.width, y: translation.height + origin.height)
@@ -337,10 +355,11 @@ struct ReaderView: View {
                         visibleSheet(target, imageSize: bounds(for: size, indices: target), window: size)
                     }
                 } else {
-                    current
+                    current.animation(zoomMotion, value: fit)
                 }
             } else { ProgressView() }
             PageInput(
+                canInteract: { pageInputEnabled },
                 down: { point in
                     guard !finished, problem == nil else { return }
                     verticalDrag = false
@@ -351,7 +370,9 @@ struct ReaderView: View {
                 drag: { drag($0, view: size, frame: frame) },
                 up: { release($0, speed: $1, view: size, frame: frame) },
                 cancel: cancelTurn,
-                magnify: { factor in changeZoom(factor, size: size) },
+                magnify: { factor, point in
+                    setZoom(zoom * factor, in: size, around: point, interactive: true)
+                },
                 panOrTurn: { delta, crossed in
                     if zoom > 1 || (!crossed && (frame.height > size.height || frame.width > size.width)) {
                         shift(pan, by: delta, size: size)
@@ -385,11 +406,6 @@ struct ReaderView: View {
         case .fit: height = min(size.height, size.width / ratio)
         }
         return CGSize(width: height * ratio, height: height)
-    }
-
-    private func initialOffset(_ frame: CGSize, _ size: CGSize) -> CGSize {
-        let x = max(0, (frame.width - size.width) / 2)
-        return CGSize(width: book.rightToLeft ? -x : x, height: max(0, (frame.height - size.height) / 2))
     }
 
     private func sheet(_ indices: [Int], size: CGSize) -> some View {
@@ -453,7 +469,7 @@ struct ReaderView: View {
             let velocity = -speed * turn.side
             settle(commit: velocity > -340 && (progress > 0.30 || (velocity > 550 && progress > 0.03)))
         } else if hypot(dx, dy) < 7 {
-            if zoom > 1 || abs(anchor.x - view.width / 2) < view.width * 0.16 { store.controlsVisible.toggle() }
+            if zoom > 1 || abs(anchor.x - view.width / 2) < view.width * 0.16 { toggleControls() }
             else { step((anchor.x < view.width / 2 ? -1 : 1) * direction) }
         } else if zoom == 1, frame.width <= view.width + 1 || abs(anchor.x - view.width / 2) >= view.width * 0.32, abs(dx) > abs(dy), abs(dx) > min(80, view.width * 0.15) || abs(speed) > 550 {
             step(dx < 0 ? direction : -direction)
@@ -531,7 +547,7 @@ struct ReaderView: View {
     @discardableResult
     private func beginSeek(_ source: PageSeek.Source, origin: CGFloat = 0) -> Bool {
         guard pageSeek == nil, store.active, readerPanel == nil, problem == nil, !finished, !crossing,
-              volume.count > 1 else { return false }
+              source == .slider || !store.controlsVisible, volume.count > 1 else { return false }
         cancelTurn()
         pageSeek = PageSeek(source: source, volume: volume.id, start: start, origin: origin, target: start)
         store.input()
@@ -568,7 +584,7 @@ struct ReaderView: View {
 
     private func jump(_ page: Int) {
         resetZoom()
-        if book.mode == .scrolling { scrollTo = Location(volume: volume.id, page: page) }
+        if book.mode == .scrolling { scrollPosition.scrollTo(id: Location(volume: volume.id, page: page), anchor: .top) }
         else if page != volume.page { loadedKey = nil }
         store.land(page)
     }
@@ -596,7 +612,7 @@ struct ReaderView: View {
                 failedVolume = nil
                 loadedKey = nil
                 automaticDestination = target.id
-                if book.mode == .scrolling { scrollTo = Location(volume: target.id, page: page) }
+                if book.mode == .scrolling { scrollPosition.scrollTo(id: Location(volume: target.id, page: page), anchor: .top) }
                 store.crossVolume(target, page: page, label: "已进入" + book.label(target), prepared: prepared, forward: forward)
             } catch {
                 if !Task.isCancelled {
@@ -608,37 +624,40 @@ struct ReaderView: View {
         }
     }
 
-    private func changeZoom(_ factor: CGFloat, size: CGSize) {
-        cancelTurn()
-        zoom = max(1, min(5, zoom * factor))
-        shift(pan, by: .zero, size: size)
-    }
-
-    private func toggleDoubleTapZoom(at point: CGPoint?, in size: CGSize) {
-        guard gestures.doubleTapZoom, pageSeek == nil, !finished, problem == nil, !crossing else { return }
-        cancelTurn()
-        if book.mode == .scrolling {
-            scrollZoom = scrollZoom > 1 ? 1 : 2
-            scrollZoomStart = scrollZoom
-        } else if zoom > 1 {
-            resetZoom()
-        } else if let point {
-            let origin = initialOffset(bounds(for: size), size)
-            let offset = CGSize(width: size.width / 2 + origin.width + pan.width - point.x,
-                                height: size.height / 2 + origin.height + pan.height - point.y)
-            zoom = 2
-            shift(pan, by: offset, size: size)
+    private func setZoom(_ requested: CGFloat, in size: CGSize, around point: CGPoint? = nil,
+                         interactive: Bool = false, reset: Bool = false) {
+        guard !crossing, pageSeek == nil, !scrollHold, requested.isFinite else { return }
+        let target = min(maximumZoom, max(1, requested))
+        let old = magnification
+        guard target != old || reset else { return }
+        let focus = point ?? CGPoint(x: size.width / 2, y: size.height / 2)
+        if turn != nil || anchor != nil { cancelTurn() }
+        let motion: Animation? = interactive && !reduceMotion
+            ? .interactiveSpring(response: 0.10, dampingFraction: 1) : zoomMotion
+        withAnimation(motion) {
+            if book.mode == .scrolling {
+                scrollFocus = focus
+                scrollZoom = target
+                if !interactive { scrollZoomStart = target }
+            } else {
+                let layout = ReaderZoom(viewport: size, image: bounds(for: size), rightToLeft: book.rightToLeft)
+                pan = reset ? .zero : layout.pan(pan, from: old, to: target, around: focus)
+                zoom = target
+            }
         }
         store.input()
     }
 
+    private func toggleDoubleTapZoom(at point: CGPoint, in size: CGSize) {
+        guard gestures.doubleTapZoom, pageInputEnabled else { return }
+        let restore = magnification > 1
+        setZoom(restore ? 1 : 2, in: size, around: point, reset: restore)
+    }
+
     private func shift(_ initial: CGSize, by delta: CGSize, size: CGSize) {
-        let frame = bounds(for: size)
-        let x = max(0, (frame.width * zoom - size.width) / 2)
-        let y = max(0, (frame.height * zoom - size.height) / 2)
-        let origin = initialOffset(frame, size)
-        pan = CGSize(width: min(x, max(-x, origin.width + initial.width + delta.width)) - origin.width,
-                     height: min(y, max(-y, origin.height + initial.height + delta.height)) - origin.height)
+        let layout = ReaderZoom(viewport: size, image: bounds(for: size), rightToLeft: book.rightToLeft)
+        let moved = CGSize(width: initial.width + delta.width, height: initial.height + delta.height)
+        pan = layout.clamped(moved, at: zoom)
         store.input()
     }
 
@@ -651,6 +670,11 @@ struct ReaderView: View {
             if key == 53 { dismissPanel(); return true }
             return false
         }
+        if key == 53 {
+            if store.controlsVisible { toggleControls() } else { store.closeReader() }
+            return true
+        }
+        guard pageInputEnabled else { return true }
         switch key {
         case 123: step(-direction)
         case 124: step(direction)
@@ -658,12 +682,13 @@ struct ReaderView: View {
         case 125, 126:
             let delta: CGFloat = key == 125 ? -1 : 1
             let old = pan
-            shift(pan, by: CGSize(width: 0, height: size.height * 0.78 * delta), size: size)
+            withAnimation(zoomMotion) {
+                shift(pan, by: CGSize(width: 0, height: size.height * 0.78 * delta), size: size)
+            }
             if pan == old { step(key == 125 ? 1 : -1) }
-        case 24, 69: changeZoom(1.25, size: size)
-        case 27, 78: changeZoom(0.8, size: size)
-        case 29: resetZoom()
-        case 53: store.closeReader()
+        case 24, 69: setZoom(zoom * 1.25, in: size)
+        case 27, 78: setZoom(zoom * 0.8, in: size)
+        case 29, 82: setZoom(1, in: size, reset: true)
         default: return false
         }
         return true
@@ -753,25 +778,21 @@ extension ReaderView {
         show(readerPanel == .paper ? .options : nil)
     }
 
-    private func resizePage(_ factor: CGFloat, in size: CGSize) {
-        if book.mode == .scrolling {
-            scrollZoom = min(3, max(1, scrollZoom * factor))
-            scrollZoomStart = scrollZoom
-            store.input()
-        } else {
-            changeZoom(factor, size: size)
-        }
-    }
-
     private func readerChrome(_ size: CGSize) -> some View {
         let width = min(800 * controlScale, size.width - 36)
         let height = 52 * controlScale
         let panelHeight = max(200, size.height - height - 50)
         let panelScale = min(controlScale, max(1, panelHeight / 400))
         return ZStack(alignment: .top) {
-            if let panel = readerPanel {
-                Color.clear.contentShape(Rectangle()).onTapGesture { show(nil) }
+            if menuVisible {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture {
+                        guard pageSeek == nil else { return }
+                        if readerPanel != nil { show(nil) } else { toggleControls() }
+                    }
                     .accessibilityHidden(true)
+            }
+            if let panel = readerPanel {
                 let side: Alignment = panel == .volumes ? .topLeading : .topTrailing
                 readerPanelBody(panel, maxHeight: panelHeight / panelScale)
                     .readerTypography(layoutScale: panelScale)
@@ -820,16 +841,16 @@ extension ReaderView {
             .help("分卷目录")
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                ReaderButton(icon: "minus.magnifyingglass", title: "缩小") { resizePage(0.8, in: size) }
+                ReaderButton(icon: "minus.magnifyingglass", title: "缩小") { setZoom(magnification * 0.8, in: size) }
                     .disabled(magnification <= 1)
                 Button {
-                    resizePage(1 / magnification, in: size)
+                    setZoom(1, in: size, reset: true)
                 } label: {
-                    Text(Double(magnification).formatted(.percent.precision(.fractionLength(0))))
+                    ReaderZoomLabel(scale: magnification)
                         .miFont(12, .medium).monospacedDigit().fixedSize()
                         .frame(minWidth: 40, minHeight: 34).contentShape(Capsule())
                 }.buttonStyle(ReaderPressStyle()).help("还原缩放")
-                ReaderButton(icon: "plus.magnifyingglass", title: "放大") { resizePage(1.25, in: size) }
+                ReaderButton(icon: "plus.magnifyingglass", title: "放大") { setZoom(magnification * 1.25, in: size) }
                     .disabled(magnification >= maximumZoom)
             }.fixedSize()
             Divider().frame(height: 20).padding(.horizontal, 5)
@@ -958,13 +979,13 @@ extension ReaderView {
                 ForEach(book.volumes) { item in
                     ForEach(0..<item.count, id: \.self) { index in
                         let location = Location(volume: item.id, page: index)
-                        AsyncPage(volume: item, index: index, pixels: 3000, paperZoom: scrollZoom,
+                        AsyncPage(volume: item, index: index, pixels: 3000, paperZoom: displayedScrollZoom,
                                   replacement: aiImages[AIPageLocation(volume: item.id, page: index)],
                                   monochromeStrength: monochrome.adjustment) {
                             visibleLocations.insert(location)
                             updatePosition()
                         }
-                        .frame(width: size.width * scrollZoom)
+                        .frame(width: size.width * displayedScrollZoom)
                         .onDisappear { visibleLocations.remove(location) }
                         .id(location)
                     }
@@ -973,23 +994,34 @@ extension ReaderView {
                     .buttonStyle(.glassCapsuleProminent).padding(.vertical, 75)
             }.scrollTargetLayout()
         }
-        .scrollDisabled(pageSeek?.source == .scrolling)
-        .scrollPosition(id: $scrollTo, anchor: .top)
+        .scrollDisabled(menuVisible || scrollHold || pageSeek != nil)
+        .scrollPosition($scrollPosition, anchor: .top)
+        .background {
+            ScrollZoomFrames(scale: scrollZoom) { scale in
+                let offset = scrollPosition.point ?? scrollOffset
+                let next = ReaderZoom.scrollOffset(offset, from: displayedScrollZoom, to: scale, around: scrollFocus)
+                displayedScrollZoom = scale
+                scrollPosition.scrollTo(point: next)
+            }
+        }
+        .onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, offset in
+            scrollOffset = offset
+        }
         .onAppear {
-            scrollTo = Location(volume: volume.id, page: volume.page)
+            scrollPosition.scrollTo(id: Location(volume: volume.id, page: volume.page), anchor: .top)
             scrollReady = true
         }
         .onChange(of: scrollTo) { updatePosition() }
         .onChange(of: readKey) { dequeue() }
         .onScrollPhaseChange { _, _ in store.input() }
-        .simultaneousGesture(TapGesture().onEnded { toggleScrollControls() }, isEnabled: !gestures.doubleTapZoom)
-        .simultaneousGesture(TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { result in
+        .simultaneousGesture(TapGesture().onEnded { toggleControls() }, isEnabled: !gestures.doubleTapZoom)
+        .simultaneousGesture(SpatialTapGesture(count: 2).exclusively(before: TapGesture()).onEnded { result in
             switch result {
-            case .first: toggleDoubleTapZoom(at: nil, in: size)
-            case .second: toggleScrollControls()
+            case .first(let tap): toggleDoubleTapZoom(at: tap.location, in: size)
+            case .second: toggleControls()
             }
         }, isEnabled: gestures.doubleTapZoom)
-        .simultaneousGesture(scrollSeekGesture(width: size.width), isEnabled: gestures.holdToSeek)
+        .highPriorityGesture(scrollSeekGesture(width: size.width), isEnabled: gestures.holdToSeek && !menuVisible)
         .onChange(of: scrollHold) {
             if !scrollHold && pageSeek?.source == .scrolling {
                 Task { @MainActor in
@@ -999,14 +1031,16 @@ extension ReaderView {
             }
         }
         .simultaneousGesture(MagnifyGesture().onChanged { value in
-            scrollZoom = min(3, max(1, scrollZoomStart * value.magnification))
-            store.input()
+            guard pageInputEnabled else { return }
+            setZoom(scrollZoomStart * value.magnification, in: size, around: value.startLocation, interactive: true)
         }.onEnded { _ in scrollZoomStart = scrollZoom })
     }
 
-    private func toggleScrollControls() {
+    private func toggleControls() {
         guard pageSeek == nil, !scrollHold else { return }
-        store.controlsVisible.toggle()
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            store.controlsVisible.toggle()
+        }
         store.input()
     }
 
@@ -1031,7 +1065,7 @@ extension ReaderView {
     }
 
     private func updatePosition() {
-        guard pageSeek?.source != .scrolling, scrollReady, let location = scrollTo, visibleLocations.contains(location),
+        guard pageSeek == nil, !scrollHold, scrollReady, let location = scrollTo, visibleLocations.contains(location),
               let current = store.reading, let at = store.shelf.locate(current),
               let target = book.volumes.first(where: { $0.id == location.volume }) else { return }
         if current != target.id {
@@ -1044,6 +1078,22 @@ extension ReaderView {
         if store.shelf.books[at.book].volumes[at.volume].page != location.page && current == target.id {
             store.land(location.page)
         }
+    }
+}
+
+// LazyVStack lays out its new page sizes immediately. Drive both layout and
+// scroll position with the same interpolated scale so the focus stays still.
+private struct ScrollZoomFrames: View, Animatable {
+    var scale: CGFloat
+    let apply: (CGFloat) -> Void
+
+    var animatableData: CGFloat {
+        get { scale }
+        set { scale = newValue }
+    }
+
+    var body: some View {
+        Color.clear.onChange(of: scale) { apply(scale) }
     }
 }
 

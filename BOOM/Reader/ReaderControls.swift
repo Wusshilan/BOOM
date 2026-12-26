@@ -212,3 +212,16 @@ struct VolumePicker: View {
         }
     }
 }
+
+struct ReaderZoomLabel: View, Animatable {
+    var scale: CGFloat
+
+    var animatableData: CGFloat {
+        get { scale }
+        set { scale = newValue }
+    }
+
+    var body: some View {
+        Text(Double(scale).formatted(.percent.precision(.fractionLength(0))))
+    }
+}
