@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Wusshilan/BOOM/releases/download/v0.1.6/BOOM-0.1.6-macOS-arm64.dmg"><img alt="下载 macOS 安装包" src="https://img.shields.io/badge/Download-macOS-0676D9?style=for-the-badge&amp;logo=apple&amp;logoColor=white" /></a>
-  <a href="https://github.com/Wusshilan/BOOM/releases/tag/v0.1.6"><img alt="查看 v0.1.6 发布说明" src="https://img.shields.io/badge/Release-v0.1.6-24292F?style=for-the-badge&amp;logo=github&amp;logoColor=white" /></a>
+  <a href="https://github.com/Wusshilan/BOOM/releases/download/v0.1.7/BOOM-0.1.7-macOS-arm64.dmg"><img alt="下载 macOS 安装包" src="https://img.shields.io/badge/Download-macOS-0676D9?style=for-the-badge&amp;logo=apple&amp;logoColor=white" /></a>
+  <a href="https://github.com/Wusshilan/BOOM/releases/tag/v0.1.7"><img alt="查看 v0.1.7 发布说明" src="https://img.shields.io/badge/Release-v0.1.7-24292F?style=for-the-badge&amp;logo=github&amp;logoColor=white" /></a>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="#实机截图">实机截图</a> · <a href="#安装">安装说明</a> · <a href="#从源码运行">从源码运行</a> · <a href="https://github.com/Wusshilan/BOOM/issues">问题反馈</a>
+  <a href="https://boom.fontsopen.com/">官网</a> · <a href="#实机截图">实机截图</a> · <a href="#安装">安装说明</a> · <a href="#从源码运行">从源码运行</a> · <a href="https://github.com/Wusshilan/BOOM/issues">问题反馈</a>
 </p>
 
 ## 实机截图
@@ -59,11 +59,11 @@
 
 **系统要求**为搭载 Apple 芯片的 Mac，运行 macOS 26 或更高版本。
 
-1. 下载 [BOOM-0.1.6-macOS-arm64.dmg](https://github.com/Wusshilan/BOOM/releases/download/v0.1.6/BOOM-0.1.6-macOS-arm64.dmg)。
+1. 下载 [BOOM-0.1.7-macOS-arm64.dmg](https://github.com/Wusshilan/BOOM/releases/download/v0.1.7/BOOM-0.1.7-macOS-arm64.dmg)。
 2. 打开磁盘映像，将 `BOOM!.app` 拖到「应用程序」。
 3. 打开 BOOM!，把漫画文件或文件夹拖进窗口，选好入库方式即可开始阅读。
 
-此版本使用临时签名，未经 Apple 公证，首次启动可能出现开发者验证提示。更新内容和安装包校验值见 [v0.1.6 发布说明](https://github.com/Wusshilan/BOOM/releases/tag/v0.1.6)。
+此版本使用临时签名，未经 Apple 公证，首次启动可能出现开发者验证提示。更新内容和安装包校验值见 [v0.1.7 发布说明](https://github.com/Wusshilan/BOOM/releases/tag/v0.1.7)。
 
 ## 从源码运行
 

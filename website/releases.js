@@ -1,6 +1,9 @@
 // 发布后，在对应平台填入安装包直链，例如 GitHub Release 附件的下载地址。
 const releases = {
-  macos: { url: "", label: "下载安装包" },
+  macos: {
+    url: "https://github.com/Wusshilan/BOOM/releases/download/v0.1.7/BOOM-0.1.7-macOS-arm64.dmg",
+    label: "v0.1.7 · Apple 芯片 · DMG",
+  },
   windows: { url: "", label: "下载安装包" },
   android: { url: "", label: "下载 APK" },
 }

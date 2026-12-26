@@ -61,10 +61,36 @@
         <p class="release-note"><span class="pulse" aria-hidden="true"></span>本地漫画阅读器 · macOS 首发</p>
         <h1 id="hero-title">本地漫画，<br>整理好就<span class="mark">开读</span>。</h1>
         <p class="hero-description">把文件或文件夹拖进 BOOM!，同一部漫画的卷册归到一起。按自己的习惯翻页，下次直接从上次的位置读。想找下一部时，封面书架、分组和搜索都在一个窗口里。</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="#download"><svg aria-hidden="true"><use href="#icon-download"/></svg> 查看下载</a>
-          <a class="button button-secondary" href="#tour"><svg aria-hidden="true"><use href="#icon-shelf"/></svg> 浏览界面</a>
-        </div>
+        <ul class="download-panel" id="download" aria-label="安装包与项目链接">
+          <li class="package package-mac" data-platform="macos">
+            <div class="package-info">
+              <svg class="platform-icon" aria-hidden="true"><use href="#icon-mac"/></svg>
+              <div><h3>macOS</h3><p data-status>安装包待发布</p></div>
+            </div>
+            <span class="package-badge" data-badge>首发</span>
+            <a class="package-link" data-download hidden aria-label="下载 macOS 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
+          </li>
+          <li class="package package-windows" data-platform="windows">
+            <div class="package-info">
+              <svg class="platform-icon" aria-hidden="true"><use href="#icon-windows"/></svg>
+              <div><h3>Windows</h3><p data-status>已规划</p></div>
+            </div>
+            <a class="package-link" data-download hidden aria-label="下载 Windows 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
+          </li>
+          <li class="package package-android" data-platform="android">
+            <div class="package-info">
+              <svg class="platform-icon" aria-hidden="true"><use href="#icon-android"/></svg>
+              <div><h3>Android <span>APK</span></h3><p data-status>已规划</p></div>
+            </div>
+            <a class="package-link" data-download hidden aria-label="下载 Android APK 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
+          </li>
+          <li class="download-repository">
+            <a href="https://github.com/Wusshilan/BOOM">
+              <svg class="github-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.81.06 1.23.82 1.23.82.72 1.23 1.88.87 2.34.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.58.82-2.14-.08-.2-.35-1.02.08-2.13 0 0 .67-.21 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.11.16 1.93.08 2.13.51.56.82 1.27.82 2.14 0 3.08-1.88 3.75-3.67 3.95.29.25.55.74.55 1.49v2.2c0 .21.14.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+              查看 GitHub <span aria-hidden="true">↗</span>
+            </a>
+          </li>
+        </ul>
         <p class="hero-meta">CBZ / CBR · PDF · EPUB · 散图文件夹</p>
       </div>
       <figure class="hero-visual shell">
@@ -185,9 +211,10 @@
                     <p>从阅读器工具栏打开「阅读设置」。</p>
                   </div>
                 </div>
+                <div class="shot-frame reader-settings-shot"><img src="assets/shots/reader-settings.jpg" width="1920" height="1307" alt="BOOM! 阅读设置面板，展示阅读模式、封面模糊背景、页面大小、翻页动画、黑白漫模式和阅读手势" loading="lazy" decoding="async"></div>
                 <dl class="reader-settings-grid">
                   <div><dt>阅读模式</dt><dd>在单页、双页和连续竖滚之间切换。</dd></div>
-                  <div><dt>翻页方向与封面</dt><dd>选择从左到右或从右到左。双页模式下可让封面独占一页。</dd></div>
+                  <div><dt>翻页方向与封面</dt><dd>选择从左到右或从右到左。可为每卷首页开启封面模糊背景，双页模式还可以单独显示封面。</dd></div>
                   <div><dt>页面大小与动画</dt><dd>调整画面的适应方式，在仿真、平移、覆盖、渐变或无动画之间选择。</dd></div>
                   <div><dt>黑白漫模式与背景</dt><dd>开启黑白漫模式后可调节黑白度，也可以单独更换阅读背景色。</dd></div>
                   <div><dt>阅读手势</dt><dd>设置双击放大或还原，以及长按拖动阅读进度。</dd></div>
@@ -231,37 +258,6 @@
       </div>
     </section>
 
-    <section class="download shell" id="download" aria-labelledby="download-title">
-      <div class="download-intro">
-        <h2 id="download-title">下载 BOOM!</h2>
-        <p>所有平台均通过官网提供安装包。</p>
-      </div>
-      <ul class="download-panel" aria-label="平台安装包">
-        <li class="package package-mac" data-platform="macos">
-          <div class="package-info">
-            <svg class="platform-icon" aria-hidden="true"><use href="#icon-mac"/></svg>
-            <div><h3>macOS</h3><p data-status>安装包待发布</p></div>
-          </div>
-          <span class="package-badge" data-badge>首发</span>
-          <a class="package-link" data-download hidden aria-label="下载 macOS 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
-        </li>
-        <li class="package package-windows" data-platform="windows">
-          <div class="package-info">
-            <svg class="platform-icon" aria-hidden="true"><use href="#icon-windows"/></svg>
-            <div><h3>Windows</h3><p data-status>已规划</p></div>
-          </div>
-          <a class="package-link" data-download hidden aria-label="下载 Windows 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
-        </li>
-        <li class="package package-android" data-platform="android">
-          <div class="package-info">
-            <svg class="platform-icon" aria-hidden="true"><use href="#icon-android"/></svg>
-            <div><h3>Android <span>APK</span></h3><p data-status>已规划</p></div>
-          </div>
-          <a class="package-link" data-download hidden aria-label="下载 Android APK 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
-        </li>
-      </ul>
-    </section>
-
     <section class="section faq" id="faq" aria-labelledby="faq-title">
       <div class="shell faq-layout">
         <div class="section-heading">
@@ -290,7 +286,7 @@
       <nav aria-label="下载与帮助"><h3>下载与帮助</h3><a href="#download">平台下载</a><a href="#faq">常见问题</a></nav>
       <div><h3>平台</h3><p>macOS 首发</p><p>Windows / Android 已规划</p></div>
     </div>
-    <div class="footer-bottom shell"><small>© BOOM!</small><a href="#top">返回顶部 ↑</a></div>
+    <div class="footer-bottom shell"><small>Copyright © 2026 Ryan Gee. All rights reserved.</small><a href="#top">返回顶部 ↑</a></div>
   </footer>
 </body>
 </html>
