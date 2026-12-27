@@ -2,51 +2,34 @@ import SwiftUI
 
 struct PreferencesView: View {
     enum Section: String, CaseIterable {
-        case appearance = "外观", library = "书库", cloud = "云盘", reading = "阅读", paper = "纸张", shortcuts = "快捷键"
-        case about = "关于"
+        case general = "通用", library = "书库", cloud = "云同步", reading = "阅读", about = "关于"
 
         var symbol: String {
             switch self {
-            case .appearance: "paintpalette"
+            case .general: "gearshape"
             case .library: "books.vertical"
             case .cloud: "cloud"
             case .reading: "book"
-            case .paper: "doc.richtext"
-            case .shortcuts: "keyboard"
             case .about: "info.circle"
             }
         }
     }
 
-    @State var section: Section = .appearance
+    @State private var section: Section = .general
     @State private var aboutPage: AboutPage?
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @Environment(\.colorScheme) private var scheme
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private let rowHeight: CGFloat = 37
+    private let rowSpacing: CGFloat = 5
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("设置").miFont(19, .semibold).padding(.leading, 14).frame(height: 40)
                     .padding(.bottom, 10)
-                ForEach(Section.allCases, id: \.self) { item in
-                    let selected = item == section
-                    Button {
-                        section = item
-                        aboutPage = nil
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: item.symbol).font(.system(size: 15, weight: .medium))
-                                .frame(width: 21)
-                            Text(item.rawValue).miFont(14, selected ? .semibold : .regular)
-                        }
-                        .foregroundStyle(selected ? Color.white : .primary)
-                        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 37, alignment: .leading)
-                        .background(selected ? Color.boom : .clear, in: Capsule())
-                        .contentShape(Capsule())
-                    }.buttonStyle(ReaderPressStyle())
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
+                sectionList
                 Spacer()
                 HStack(spacing: 9) {
                     Image(nsImage: icon.image).resizable().frame(width: 32, height: 32)
@@ -58,12 +41,12 @@ struct PreferencesView: View {
                     }
                 }.padding(.leading, 10).padding(.bottom, 6)
             }
-            .padding(.horizontal, 12).padding(.vertical, 16).frame(width: 157)
+            .padding(.horizontal, 12).padding(.vertical, 16).frame(width: 174)
             Divider()
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     if aboutPage != nil {
-                        Button { aboutPage = nil } label: {
+                        Button { openAboutPage(nil) } label: {
                             Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
                                 .frame(width: 22, height: 22)
                         }
@@ -75,24 +58,29 @@ struct PreferencesView: View {
                 .frame(height: 40)
                 .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         switch section {
-                        case .appearance: AppearancePreferences()
-                        case .library: LibraryPreferences()
-                        case .cloud: CloudPreferences()
-                        case .reading: ReadingPreferences()
-                        case .paper:
+                        case .general:
+                            GeneralPreferences()
+                            AppearancePreferences()
+                            Text("快捷键").miFont(14, .semibold).padding(.leading, 4)
+                            ShortcutGuide()
+                        case .library:
+                            LibraryPreferences()
+                        case .cloud:
+                            CloudPreferences()
+                        case .reading:
+                            ReadingPreferences()
                             PreferenceGroup("纸张效果") {
                                 PaperOptions(mode: .spread)
+                                Text("书脊阴影和纸面弧度仅用于双页模式。")
+                                    .miFont(12).foregroundStyle(.secondary)
                             }
-                            Text("书脊阴影和纸面弧度仅用于双页模式。")
-                                .miFont(12).foregroundStyle(.secondary)
-                        case .shortcuts: ShortcutGuide()
                         case .about:
                             if let aboutPage {
                                 AboutDetail(page: aboutPage)
                             } else {
-                                AboutPreferences(icon: icon, version: version, page: $aboutPage)
+                                AboutPreferences(icon: icon, version: version, openPage: openAboutPage)
                             }
                         }
                     }
@@ -101,9 +89,74 @@ struct PreferencesView: View {
                     .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .id(aboutPage?.rawValue ?? section.rawValue)
+                .scrollPosition($scrollPosition)
             }
             .background((scheme == .dark ? Color.black : Color.white).opacity(scheme == .dark ? 0.21 : 0.46))
+        }
+    }
+
+    private var sectionList: some View {
+        VStack(alignment: .leading, spacing: rowSpacing) {
+            ForEach(Section.allCases, id: \.self) { item in
+                let selected = item == section
+                Button { select(item, reopening: true) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: item.symbol).font(.system(size: 15, weight: .medium))
+                            .frame(width: 21)
+                        Text(LocalizedStringKey(item.rawValue)).miFont(14, selected ? .semibold : .regular)
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selected ? Color.white : .primary)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: rowHeight)
+                    .background(selected ? Color.boom : .clear, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(ReaderPressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 6)
+                .onChanged { drag in
+                    let sections = Section.allCases
+                    let step = rowHeight + rowSpacing
+                    let y = drag.location.y
+                    guard y >= 0, y < step * CGFloat(sections.count) - rowSpacing else { return }
+                    select(sections[Int(y / step)])
+                }
+        )
+    }
+
+    private func select(_ item: Section, reopening: Bool = false) {
+        guard section != item || (reopening && aboutPage != nil) else { return }
+        withTransaction(Transaction(animation: nil)) {
+            section = item
+            aboutPage = nil
+            scrollPosition.scrollTo(edge: .top)
+        }
+    }
+
+    private func openAboutPage(_ page: AboutPage?) {
+        withTransaction(Transaction(animation: nil)) {
+            aboutPage = page
+            scrollPosition.scrollTo(edge: .top)
+        }
+    }
+}
+
+private struct GeneralPreferences: View {
+    @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system
+
+    var body: some View {
+        PreferenceGroup("语言") {
+            Picker("应用语言", selection: $language) {
+                ForEach(AppLanguage.allCases, id: \.self) { option in
+                    Text(verbatim: option.title).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
         }
     }
 }
@@ -119,7 +172,7 @@ struct PreferenceGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).miFont(13, .semibold).padding(.leading, 4)
+            Text(LocalizedStringKey(title)).miFont(13, .semibold).padding(.leading, 4)
             VStack(alignment: .leading, spacing: 11, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16).padding(.vertical, 14)
@@ -131,7 +184,7 @@ struct PreferenceGroup<Content: View>: View {
 private struct AboutPreferences: View {
     let icon: AppIcon
     let version: String?
-    @Binding var page: AboutPage?
+    let openPage: (AboutPage) -> Void
 
     private let email = "chiyentse@icloud.com"
     private let githubURL = URL(string: "https://github.com/Wusshilan")
@@ -200,9 +253,9 @@ private struct AboutPreferences: View {
     }
 
     private func pageLink(_ destination: AboutPage) -> some View {
-        Button { page = destination } label: {
+        Button { openPage(destination) } label: {
             HStack {
-                Label(destination.rawValue, systemImage: destination.symbol)
+                Label(LocalizedStringKey(destination.rawValue), systemImage: destination.symbol)
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary).accessibilityHidden(true)
@@ -235,7 +288,7 @@ private struct AppearancePreferences: View {
                             .contentShape(shape)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
+                    .accessibilityLabel(LocalizedStringKey(item.title))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -255,22 +308,22 @@ private struct AppearancePreferences: View {
 
     private func scaleRow(_ label: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
         HStack(spacing: 16) {
-            Text(label).fixedSize()
-            Slider(value: value, in: range, step: 0.05).accessibilityLabel(label)
+            Text(LocalizedStringKey(label)).fixedSize()
+            Slider(value: value, in: range, step: 0.05).accessibilityLabel(LocalizedStringKey(label))
                 .accessibilityValue(value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
             Text(value.wrappedValue, format: .percent.precision(.fractionLength(0)))
                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 60, alignment: .trailing)
             Button { value.wrappedValue = ReaderScale.standard } label: {
                 Image(systemName: "arrow.counterclockwise").frame(width: 18, height: 18)
             }.buttonStyle(.glass).buttonBorderShape(.circle).disabled(value.wrappedValue == ReaderScale.standard)
-                .help("还原" + label).accessibilityLabel("还原" + label)
+                .help("\(AppText.string("还原")) · \(AppText.string(label))").accessibilityLabel("\(AppText.string("还原")) · \(AppText.string(label))")
         }
     }
 }
 
 private func segments<T: RawRepresentable & Equatable>(_ title: String, _ selection: Binding<T>, _ items: [T]) -> some View where T.RawValue == String {
     HStack {
-        Text(title).fixedSize()
+        Text(LocalizedStringKey(title)).fixedSize()
         Spacer()
         ReaderSegments(label: title, selection: selection, options: items.map { ($0, $0.rawValue) }).fixedSize()
     }
@@ -278,7 +331,7 @@ private func segments<T: RawRepresentable & Equatable>(_ title: String, _ select
 
 private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
     Toggle(isOn: isOn) {
-        Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        Text(LocalizedStringKey(title)).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -287,6 +340,7 @@ private struct LibraryPreferences: View {
     @AppStorage("sort") private var sort = "最近添加"
     @AppStorage("list") private var list = false
     @AppStorage("volumeGrid") private var grid = true
+    @AppStorage("volumeLayoutButtonStyle") private var layoutButtonStyle = VolumeLayoutButtonStyle.icon
     @AppStorage("volumeDescending") private var descending = false
     @AppStorage("disableSearchHistory") private var privateSearch = false
 
@@ -317,6 +371,8 @@ private struct LibraryPreferences: View {
                 ReaderSegments(label: "目录排列", selection: $grid, options: [(true, "网格"), (false, "列表")]).fixedSize()
             }
             Divider()
+            segments("排列按钮显示", $layoutButtonStyle, VolumeLayoutButtonStyle.allCases)
+            Divider()
             switchRow("倒序显示分卷", isOn: $descending)
         }
     }
@@ -337,7 +393,7 @@ struct NewComicPreferences: View {
         }
         Picker("默认阅读方向", selection: $direction) {
             ForEach(ReadingDirection.allCases, id: \.self) { option in
-                Text(option.rawValue).tag(option)
+                Text(LocalizedStringKey(option.rawValue)).tag(option)
             }
         }
         .pickerStyle(.menu)
@@ -415,9 +471,9 @@ private struct ShortcutGuide: View {
 
     private func row(_ title: String, _ key: String) -> some View {
         HStack {
-            Text(title)
+            Text(LocalizedStringKey(title))
             Spacer()
-            Text(key).miFont(12, .medium).padding(.horizontal, 10).frame(minWidth: 44, minHeight: 24)
+            Text(LocalizedStringKey(key)).miFont(12, .medium).padding(.horizontal, 10).frame(minWidth: 44, minHeight: 24)
                 .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
         }
     }

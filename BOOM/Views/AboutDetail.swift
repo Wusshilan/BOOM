@@ -36,6 +36,8 @@ struct AboutDetail: View {
     }
 
     @ViewBuilder private var changes: some View {
+        changeGroup("Version 0.2.0", ReleaseNotes.version020)
+        changeGroup("Version 0.1.8", ReleaseNotes.version018)
         changeGroup("Version 0.1.7", ReleaseNotes.version017)
         changeGroup("Version 0.1.6", [
             "改进阅读器的缩放和交互。",
@@ -55,7 +57,7 @@ struct AboutDetail: View {
             ForEach(entries, id: \.self) { entry in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("•").accessibilityHidden(true)
-                    Text(entry).fixedSize(horizontal: false, vertical: true)
+                    Text(LocalizedStringKey(entry)).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(.secondary)
             }

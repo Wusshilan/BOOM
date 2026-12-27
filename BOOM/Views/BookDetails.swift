@@ -1,10 +1,16 @@
 import SwiftUI
 
 struct BookDetails: View {
+    private enum Section: String, CaseIterable {
+        case catalog = "目录", statistics = "阅读统计"
+    }
+
     @Environment(Library.self) private var store
     @Environment(\.typeScale) private var typeScale
     @AppStorage("volumeGrid") private var grid = true
+    @AppStorage("volumeLayoutButtonStyle") private var layoutButtonStyle = VolumeLayoutButtonStyle.icon
     @AppStorage("volumeDescending") private var descending = false
+    @State private var section = Section.catalog
     @State private var selecting = false
     @State private var selection = Set<UUID>()
     @State private var confirmRemove = false
@@ -25,10 +31,20 @@ struct BookDetails: View {
             VStack(alignment: .leading, spacing: compact ? 8 : 14) {
                 header(compact: compact)
                 Divider()
-                catalogTools
-                catalog(compactGrid: geo.size.height < 510)
-                    .id(descending)
-                footer
+                HStack(spacing: 12) {
+                    ReaderSegments(label: "作品详情", selection: $section,
+                                   options: Section.allCases.map { ($0, $0.rawValue) }).fixedSize()
+                    Spacer(minLength: 0)
+                    if section == .catalog { catalogTools }
+                }
+                switch section {
+                case .catalog:
+                    catalog(compactGrid: geo.size.height < 510)
+                        .id(descending)
+                    footer
+                case .statistics:
+                    statistics
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -48,11 +64,16 @@ struct BookDetails: View {
         return "\(book.volumes.count) \(book.unit) · \(pages) 页 · 已读 \(finished) \(book.unit) · \(formats)"
     }
 
-    private var activity: String {
+    private var readingDays: [String: TimeInterval] {
         let ids = Set(book.volumes.map(\.id))
-        let elapsed = store.shelf.readings.reduce(0.0) { $0 + (ids.contains($1.volume) ? $1.seconds : 0) }
-        let marks = book.volumes.reduce(0) { $0 + $1.marks.count }
-        return "累计阅读 \(Reading.duration(elapsed)) · \(marks) 个书签"
+        let readings = store.shelf.readings.filter { ids.contains($0.volume) && $0.seconds > 0 }
+        return Dictionary(grouping: readings, by: \.day).mapValues(ReadingAnalytics.activeSeconds)
+    }
+
+    private var bookmarkCount: Int { book.volumes.reduce(0) { $0 + $1.marks.count } }
+
+    private var activity: String {
+        "累计阅读 \(Reading.duration(readingDays.values.reduce(0, +))) · \(bookmarkCount) 个书签"
     }
 
     private var dateLabel: String {
@@ -77,8 +98,6 @@ struct BookDetails: View {
                 PanelTitle(book.info.title, bookInfo: book.info)
                 if !byline.isEmpty {
                     Text(byline).miFont(13, .medium).lineLimit(1).help(byline)
-                } else if !compact || book.info.summary.isEmpty {
-                    Text(activity).miFont(13, .medium).lineLimit(1)
                 }
                 Text(local).miFont(12).foregroundStyle(.secondary).lineLimit(1).help(local)
                 if !book.info.summary.isEmpty {
@@ -131,7 +150,7 @@ struct BookDetails: View {
     @ViewBuilder private func detail(_ label: String, _ value: String) -> some View {
         if !value.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(label).foregroundStyle(.secondary).frame(width: 82, alignment: .leading)
+                Text(LocalizedStringKey(label)).foregroundStyle(.secondary).frame(width: 82, alignment: .leading)
                 Text(value).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -152,13 +171,13 @@ struct BookDetails: View {
 
     private var catalogTools: some View {
         HStack(spacing: 12) {
-            Text("本地目录").miFont(15, .semibold)
-            Spacer()
             Button { descending.toggle() } label: {
-                Label(descending ? "倒序" : "正序", systemImage: descending ? "arrow.down" : "arrow.up")
+                Label(LocalizedStringKey(descending ? "倒序" : "正序"), systemImage: descending ? "arrow.down" : "arrow.up")
                     .miFont(12, .medium)
             }.buttonStyle(.plain).help("切换目录顺序，保留阅读顺序")
-            ReaderSegments(label: "目录排列", selection: $grid, options: [(true, "网格"), (false, "列表")]).fixedSize()
+            ReaderSegments(label: "目录排列", selection: $grid, options: [(true, "网格"), (false, "列表")],
+                           systemImages: layoutButtonStyle == .text ? [] : ["square.grid.2x2", "list.bullet"],
+                           showsTitles: layoutButtonStyle != .icon).fixedSize()
             Button(selecting ? "完成" : "选择") {
                 if selecting { endSelection() } else { selecting = true }
             }.buttonStyle(.glassCapsule)
@@ -169,6 +188,50 @@ struct BookDetails: View {
                 }.menuStyle(.borderlessButton).fixedSize()
             }
         }
+    }
+
+    private var statistics: some View {
+        let days = readingDays
+        let completed = book.volumes.filter(\.completed).count
+        let last = book.last
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 12) {
+                    statistic("累计阅读", Reading.duration(days.values.reduce(0, +)))
+                    statistic("阅读天数", "\(days.count) 天")
+                    statistic("书签", "\(bookmarkCount) 个")
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: Double(completed), total: Double(max(1, book.volumes.count))) {
+                        Text("完读进度").miFont(13, .semibold)
+                    } currentValueLabel: {
+                        Text("已读完 \(completed) / \(book.volumes.count) \(book.unit)")
+                            .miFont(12).foregroundStyle(.secondary)
+                    }
+                    .tint(.boom)
+                    if let last, let date = last.lastRead {
+                        detail("最近阅读", date.formatted(date: .abbreviated, time: .shortened))
+                        detail("上次读到", "\(book.label(last)) · 第 \(last.page + 1) / \(last.count) 页")
+                    } else if days.isEmpty {
+                        Text("这部漫画还没有阅读记录").miFont(12).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func statistic(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(LocalizedStringKey(title)).miFont(12).foregroundStyle(.secondary)
+            Text(value).miFont(19, .semibold).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func catalog(compactGrid: Bool) -> some View {
@@ -219,7 +282,7 @@ struct BookDetails: View {
                     Button("拆分为新书") { split() }.disabled(selection.count == book.volumes.count)
                 }.buttonStyle(.glassCapsule).disabled(selection.isEmpty)
             } else {
-                Text(grid ? "切换到列表可拖动调整阅读顺序" : "拖动条目调整阅读顺序")
+                Text(LocalizedStringKey(grid ? "切换到列表可拖动调整阅读顺序" : "拖动条目调整阅读顺序"))
                     .miFont(11).foregroundStyle(.secondary)
                 Spacer()
                 if store.canQueueForSync(book) {

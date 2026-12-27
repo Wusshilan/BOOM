@@ -43,6 +43,10 @@ struct PaperStyle: DynamicProperty {
         texture.finish(grain: enabled ? grain : -1, warmth: warmth, scale: Double(scale))
     }
 
+    func backdrop(_ content: some View) -> some View {
+        content.colorEffect(ShaderLibrary.flatPaper(.float(0), finish(), texture.fibers), isEnabled: enabled)
+    }
+
     // The paginated reader scales the finished sheet. Continuous mode resizes
     // the image itself, so only that mode needs a matching texture scale.
     @ViewBuilder func surface(_ image: Image, page: Int, side: Int = 0, textureScale: CGFloat = 1,
@@ -80,7 +84,7 @@ struct PaperOptions: View {
         VStack(alignment: .leading, spacing: 15) {
             Toggle("纸质书模拟", isOn: style.$enabled)
                 .toggleStyle(.switch).miFont(15, .semibold)
-            Text("纸色和纹理会即时应用到正文。")
+            Text("纸色和纹理会即时应用到正文和阅读背景。")
                 .miFont(11).foregroundStyle(.secondary)
             Divider()
             VStack(alignment: .leading, spacing: 13) {
@@ -122,7 +126,7 @@ struct PaperOptions: View {
                 .colorEffect(ShaderLibrary.flatPaper(.float(1.0), finish, texture.fibers))
                 .frame(height: 44)
                 .overlay {
-                    Text(texture.label).miFont(12, .medium).foregroundStyle(.black.opacity(0.85))
+                    Text(LocalizedStringKey(texture.label)).miFont(12, .medium).foregroundStyle(.black.opacity(0.85))
                 }
                 .overlay {
                     shape.strokeBorder(selected ? Color.boom : .black.opacity(0.12), lineWidth: selected ? 2 : 1)
@@ -135,14 +139,14 @@ struct PaperOptions: View {
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(texture.label)
+        .accessibilityLabel(LocalizedStringKey(texture.label))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func slider(_ label: String, _ value: Binding<Double>) -> some View {
         HStack(spacing: 12) {
-            Text(label).miFont(13).fixedSize()
-            Slider(value: value, in: 0...1).accessibilityLabel(label)
+            Text(LocalizedStringKey(label)).miFont(13).fixedSize()
+            Slider(value: value, in: 0...1).accessibilityLabel(LocalizedStringKey(label))
             Text(value.wrappedValue, format: .percent.precision(.fractionLength(0)))
                 .miFont(11).monospacedDigit().foregroundStyle(.secondary)
                 .frame(width: 48, alignment: .trailing)

@@ -9,7 +9,7 @@
    attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; };
    buildConfigurationList = 001000000000000000000010;
    developmentRegion = "zh-Hans";
-   knownRegions = ("zh-Hans", en, Base);
+   knownRegions = ("zh-Hans", en, "zh-Hant", ja, ko, Base);
    mainGroup = 001000000000000000000002;
    preferredProjectObjectVersion = 77;
    productRefGroup = 001000000000000000000003;

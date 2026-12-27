@@ -17,7 +17,8 @@ struct PageInput: NSViewRepresentable {
     var endSeeking: (CGPoint) -> Void
     var verticalTurning = false
     var swipe: ((Swipe) -> Bool)? = nil
-    var pullBookmark: ((BookmarkPull) -> Bool)? = nil
+    var pullBookmark: ((BookmarkPull, CGPoint) -> Bool)? = nil
+    var releasesTapImmediately: (CGPoint) -> Bool = { _ in false }
 
     enum BookmarkPull {
         case changed(distance: CGFloat)
@@ -33,7 +34,7 @@ struct PageInput: NSViewRepresentable {
 
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
-        view.allowedTouchTypes = [.direct]
+        view.allowedTouchTypes = [.direct, .indirect]
         view.events = self
         return view
     }
@@ -55,6 +56,7 @@ struct PageInput: NSViewRepresentable {
         private var swipeSpeed: CGFloat = 0
         private var swipeClaimed = false
         private var bookmarkClaimed = false
+        private var scrollOrigin = CGPoint.zero
         private var crossAxisScroll = false
         private var verticalTurning: Bool { events?.verticalTurning == true }
         private var pressOrigin = CGPoint.zero
@@ -63,7 +65,7 @@ struct PageInput: NSViewRepresentable {
         private var moved = false
         private var hold: DispatchWorkItem?
         private var tap: DispatchWorkItem?
-        private var pendingTap: (point: CGPoint, time: Double)?
+        private var pendingTap: ReaderTap?
 
         override var acceptsFirstResponder: Bool { true }
         override var isFlipped: Bool { true }
@@ -81,8 +83,8 @@ struct PageInput: NSViewRepresentable {
             hold?.cancel()
             secondTap = false
             if let pendingTap {
-                secondTap = events?.doubleTapEnabled == true && time - pendingTap.time <= NSEvent.doubleClickInterval
-                    && hypot(p.x - pendingTap.point.x, p.y - pendingTap.point.y) <= 18
+                secondTap = events?.doubleTapEnabled == true &&
+                    pendingTap.pairs(with: ReaderTap(point: p, time: time), within: NSEvent.doubleClickInterval)
                 clearPendingTap()
                 if secondTap { events?.cancel() }
                 else { events?.up(pendingTap.point, 0) }
@@ -144,8 +146,10 @@ struct PageInput: NSViewRepresentable {
                 if secondTap {
                     events?.cancel()
                     events?.doubleTap(p)
+                } else if events?.releasesTapImmediately(pressOrigin) == true {
+                    events?.up(p, 0)
                 } else {
-                    pendingTap = (p, time)
+                    pendingTap = ReaderTap(point: p, time: time)
                     let action = DispatchWorkItem { [weak self] in
                         guard let self, let pendingTap else { return }
                         clearPendingTap()
@@ -180,7 +184,7 @@ struct PageInput: NSViewRepresentable {
         private func cancelSwipe() {
             if swipeClaimed { _ = events?.swipe?(.cancelled) }
             swipeClaimed = false
-            if bookmarkClaimed { _ = events?.pullBookmark?(.cancelled) }
+            if bookmarkClaimed { _ = events?.pullBookmark?(.cancelled, scrollOrigin) }
             bookmarkClaimed = false
         }
 
@@ -228,6 +232,7 @@ struct PageInput: NSViewRepresentable {
                 swipeDistance = .zero
                 swipeSpeed = 0
                 crossAxisScroll = false
+                scrollOrigin = point(event)
             }
             if phase.contains(.cancelled) {
                 cancelSwipe()
@@ -241,7 +246,7 @@ struct PageInput: NSViewRepresentable {
                 }
                 let distance = swipeDistance.width
                 if bookmarkClaimed {
-                    _ = events?.pullBookmark?(.ended(distance: swipeDistance.height))
+                    _ = events?.pullBookmark?(.ended(distance: swipeDistance.height), scrollOrigin)
                     bookmarkClaimed = false
                 } else if swipeClaimed {
                     _ = events?.swipe?(.ended(distance: distance, speed: elapsed > 0.10 ? 0 : swipeSpeed))
@@ -276,7 +281,7 @@ struct PageInput: NSViewRepresentable {
                 }
                 if crossAxisScroll {
                     if !verticalTurning, bookmarkClaimed || (!didTurn && ReaderBookmarkGesture.starts(swipeDistance)),
-                       events?.pullBookmark?(.changed(distance: swipeDistance.height)) == true {
+                       events?.pullBookmark?(.changed(distance: swipeDistance.height), scrollOrigin) == true {
                         bookmarkClaimed = true
                         didTurn = true
                         return
@@ -299,6 +304,7 @@ struct PageInput: NSViewRepresentable {
         }
 
         private func fingers(_ event: NSEvent) {
+            guard event.touches(matching: .any, in: self).contains(where: { $0.type == .direct }) else { return }
             lastDirect = event.timestamp
             let touches = event.touches(matching: .touching, in: self).filter { $0.type == .direct }
             if touches.count >= 2 {
@@ -324,8 +330,94 @@ struct PageInput: NSViewRepresentable {
         override func touchesMoved(with event: NSEvent) { fingers(event) }
         override func touchesEnded(with event: NSEvent) { fingers(event) }
         override func touchesCancelled(with event: NSEvent) {
+            guard event.touches(matching: .any, in: self).contains(where: { $0.type == .direct }) else { return }
             distance = nil
             abortContact()
+        }
+    }
+}
+
+struct ReaderPinchInput: NSViewRepresentable {
+    let canClose: () -> Bool
+    let close: () -> Void
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.canClose = canClose
+        view.close = close
+    }
+
+    final class MonitorView: NSView {
+        var canClose: () -> Bool = { false }
+        var close: () -> Void = {}
+        private var monitor: Any?
+        private var pinch = ReaderClosePinch()
+        private weak var touchHost: NSView?
+        private var previousTouchTypes: NSTouch.TouchTypeMask = []
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            touchHost?.allowedTouchTypes = previousTouchTypes
+            touchHost = nil
+            pinch = ReaderClosePinch()
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            if let host = window.contentView {
+                touchHost = host
+                previousTouchTypes = host.allowedTouchTypes
+                host.allowedTouchTypes.insert(.indirect)
+            }
+            // AppKit gesture recognizers accept direct touches only. Observe trackpad touches
+            // before either the paginated view or the scroll view receives the gesture.
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.gesture, .magnify, .scrollWheel]) { [weak self] event in
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            guard let window, window.isKeyWindow, event.window == nil || event.window === window else {
+                if pinch.isTracking { pinch.cancel() }
+                return event
+            }
+            let point = event.window == nil ? window.mouseLocationOutsideOfEventStream : event.locationInWindow
+            let eligible = bounds.contains(convert(point, from: nil)) && canClose()
+            if event.type != .gesture {
+                if event.phase.contains(.ended) || event.phase.contains(.cancelled) { return event }
+                return eligible && pinch.isTracking ? nil : event
+            }
+            let touches = event.allTouches().filter { $0.type == .indirect }
+            guard !touches.isEmpty else { return event }
+            let active = touches.filter { $0.phase.intersection(.touching) != [] }
+            if active.isEmpty {
+                _ = pinch.update([:])
+                return event
+            }
+            guard eligible, !touches.contains(where: { $0.phase == .cancelled }) else {
+                pinch.cancel()
+                return event
+            }
+            let fingers = active.compactMap { touch -> (AnyHashable, CGPoint)? in
+                guard let id = touch.identity as? NSObject, touch.deviceSize.width > 0 else { return nil }
+                let position = touch.normalizedPosition
+                let aspect = touch.deviceSize.height / touch.deviceSize.width
+                return (AnyHashable(id), CGPoint(x: position.x, y: position.y * aspect))
+            }
+            if pinch.update(Dictionary(fingers, uniquingKeysWith: { first, _ in first })) {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.canClose() else { return }
+                    self.close()
+                }
+                return nil
+            }
+            return event
         }
     }
 }

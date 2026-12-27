@@ -208,6 +208,15 @@ struct Shelf: Codable {
     var readings = [Reading]()
     var groups = [String]()
     var searches = [String]()
+    var pageThoughts: [UUID: [Int: String]]?
+
+    mutating func setThought(_ text: String, volume: UUID, page: Int) {
+        var thoughts = pageThoughts ?? [:]
+        var pages = thoughts[volume] ?? [:]
+        pages[page] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        thoughts[volume] = pages.isEmpty ? nil : pages
+        pageThoughts = thoughts.isEmpty ? nil : thoughts
+    }
 
     func locate(_ volume: UUID) -> (book: Int, volume: Int)? {
         for (i, book) in books.enumerated() {

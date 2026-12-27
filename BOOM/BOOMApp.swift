@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct BOOMApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var store = Library.shared
+    @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system
 
     init() {
         let defaults = UserDefaults.standard
@@ -39,6 +40,7 @@ struct BOOMApp: App {
     var body: some Scene {
         Window("BOOM!", id: "main") {
             MainView().environment(store)
+                .environment(\.locale, language.locale)
                 .frame(minWidth: 820, minHeight: 520)
                 .onAppear { NSApp.activate() }
         }
@@ -46,26 +48,28 @@ struct BOOMApp: App {
         .defaultSize(width: 1160, height: 790)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("从本机添加…") { store.choose() }.keyboardShortcut("o")
+                Button(AppText.string("从本机添加…", locale: language.locale)) { store.choose() }.keyboardShortcut("o")
                     .disabled(store.busy || store.panel != nil)
-                Button("设置书库文件夹…") { store.chooseLibraryFolder() }
+                Button(AppText.string("设置书库文件夹…", locale: language.locale)) { store.chooseLibraryFolder() }
                     .disabled(store.busy || store.panel != nil)
-                Button("从云添加…") { store.panel = .cloudImport(nil) }
+                Button(AppText.string("从云添加…", locale: language.locale)) { store.panel = .cloudImport(nil) }
+                    .disabled(store.busy || store.panel != nil)
+                Button(AppText.string("局域网传书…", locale: language.locale)) { store.panel = .localTransfer }
                     .disabled(store.busy || store.panel != nil)
             }
             CommandGroup(replacing: .appSettings) {
-                Button("设置…") { store.panel = .settings }.keyboardShortcut(",")
+                Button(AppText.string("设置…", locale: language.locale)) { store.panel = .settings }.keyboardShortcut(",")
                     .disabled(store.busy || store.panel != nil)
             }
             CommandGroup(after: .help) {
-                Button("开始引导…") { store.panel = .onboarding }
+                Button(AppText.string("开始引导…", locale: language.locale)) { store.panel = .onboarding }
                     .disabled(store.busy || store.panel != nil || store.reading != nil)
             }
-            CommandMenu("导航") {
+            CommandMenu(AppText.string("导航", locale: language.locale)) {
                 Group {
-                    Button("首页") { navigate(.home) }.keyboardShortcut("1")
-                    Button("书库") { navigate(.books) }.keyboardShortcut("2")
-                    Button("搜索") { navigate(.search) }.keyboardShortcut("f")
+                    Button(AppText.string("首页", locale: language.locale)) { navigate(.home) }.keyboardShortcut("1")
+                    Button(AppText.string("书库", locale: language.locale)) { navigate(.books) }.keyboardShortcut("2")
+                    Button(AppText.string("搜索", locale: language.locale)) { navigate(.search) }.keyboardShortcut("f")
                 }.disabled(store.panel?.isOnboarding == true)
             }
         }
@@ -82,6 +86,7 @@ struct BOOMApp: App {
 struct MainView: View {
     @Environment(Library.self) private var store
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @AppStorage("appTheme") private var theme = AppTheme.system
     @State private var targeted = false
@@ -103,31 +108,48 @@ struct MainView: View {
             }
             .disabled(store.panel != nil || store.busy)
             .accessibilityHidden(store.panel != nil || store.busy)
-            if let panel = store.panel {
-                if !panel.isOnboarding {
+            ZStack {
+                if let panel = store.panel, !panel.isOnboarding {
                     Color.black.opacity(0.14).ignoresSafeArea().onTapGesture { store.panel = nil }
+                        .transition(reduceMotion ? .identity : .opacity)
+                        .zIndex(0)
                 }
-                InterfaceScale(minimumSize: panel.minimumLayoutSize) {
-                    PanelBody(panel: panel)
-                }
-                .ignoresSafeArea(.container, edges: panel.isOnboarding ? .top : [])
-                .id(panel.id)
-                .disabled(store.busy)
-                .onExitCommand {
-                    if store.busy { store.cancelScan() }
-                    else if panel.isOnboarding { store.finishOnboarding() }
-                    else { store.panel = nil }
+                if let panel = store.panel {
+                    InterfaceScale(minimumSize: panel.minimumLayoutSize) {
+                        PanelBody(panel: panel)
+                    }
+                    .ignoresSafeArea(.container, edges: panel.isOnboarding ? .top : [])
+                    .id(panel.id)
+                    .disabled(store.busy)
+                    .onExitCommand {
+                        if store.busy { store.cancelScan() }
+                        else if panel.isOnboarding { store.finishOnboarding() }
+                        else { store.panel = nil }
+                    }
+                    .transition(panel.isOnboarding ? (reduceMotion ? .identity : .opacity) :
+                                GlassPresentation.transition(reduceMotion: reduceMotion))
+                    .zIndex(1)
                 }
             }
-            if store.busy {
-                Color.black.opacity(0.12).ignoresSafeArea()
-                HStack(spacing: 20) {
-                    ProgressView().controlSize(.small)
-                    Text(store.busyLabel)
-                    Button("取消") { store.cancelScan() }
+            .allowsHitTesting(store.panel != nil)
+            .animation(GlassPresentation.motion(opening: store.panel != nil, reduceMotion: reduceMotion),
+                       value: store.panel?.id)
+            ZStack {
+                if store.busy {
+                    Color.black.opacity(0.12).ignoresSafeArea()
+                        .transition(reduceMotion ? .identity : .opacity)
+                    HStack(spacing: 20) {
+                        ProgressView().controlSize(.small)
+                        Text(store.busyLabel)
+                        Button("取消") { store.cancelScan() }
+                    }
+                    .padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    .transition(GlassPresentation.transition(reduceMotion: reduceMotion))
+                    .zIndex(1)
                 }
-                .padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20))
             }
+            .allowsHitTesting(store.busy)
+            .animation(GlassPresentation.motion(opening: store.busy, reduceMotion: reduceMotion), value: store.busy)
             if targeted {
                 RoundedRectangle(cornerRadius: 20).fill(Color.boom.opacity(0.09))
                     .stroke(Color.boom, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))

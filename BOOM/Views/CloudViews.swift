@@ -80,7 +80,7 @@ private struct CloudConnectionForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(connection == nil ? "连接 WebDAV" : "更新应用密码").miFont(19, .semibold)
+            Text(LocalizedStringKey(connection == nil ? "连接 WebDAV" : "更新应用密码")).miFont(19, .semibold)
             if connection == nil {
                 Button("使用 123 云盘地址") {
                     if name.isEmpty { name = "123 云盘" }
@@ -154,7 +154,7 @@ struct CloudBrowser: View {
                 HStack {
                     Button { path.removeLast() } label: { Image(systemName: "chevron.up") }
                         .accessibilityLabel("上一级").disabled(path.isEmpty)
-                    Text(path.isEmpty ? "根目录" : path.joined(separator: " / "))
+                    Text(path.isEmpty ? AppText.string("根目录") : path.joined(separator: " / "))
                         .lineLimit(1).truncationMode(.head)
                 }
                 if loading {

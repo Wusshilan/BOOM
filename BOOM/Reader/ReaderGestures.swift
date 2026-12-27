@@ -4,11 +4,22 @@ struct ReaderGestures: DynamicProperty {
     @AppStorage("readerDoubleTapZoom") var doubleTapZoom = true
     @AppStorage("readerHoldToSeek") var holdToSeek = true
     @AppStorage("readerHoldToAdjustBrightness") var holdToAdjustBrightness = true
+    @AppStorage("readerThreeFingerPinchToClose") var threeFingerPinchToClose = true
 
     static let holdDuration = 0.38
     static let holdTolerance: CGFloat = 8
 
     var holdDragEnabled: Bool { holdToSeek || holdToAdjustBrightness }
+}
+
+struct ReaderTap {
+    let point: CGPoint
+    let time: TimeInterval
+
+    func pairs(with next: ReaderTap, within interval: TimeInterval) -> Bool {
+        let elapsed = next.time - time
+        return elapsed >= 0 && elapsed <= interval && hypot(next.point.x - point.x, next.point.y - point.y) <= 18
+    }
 }
 
 struct ReaderGestureControls: View {
@@ -21,9 +32,51 @@ struct ReaderGestureControls: View {
                 Toggle("长按左右拖动进度", isOn: gestures.$holdToSeek)
             }
             Toggle("长按上下调整亮度", isOn: gestures.$holdToAdjustBrightness)
+            Toggle("三指捏合关闭漫画", isOn: gestures.$threeFingerPinchToClose)
         }
         .toggleStyle(.switch).controlSize(.small)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ReaderClosePinch {
+    private var start = [AnyHashable: CGPoint]()
+    private var waitingForRelease = false
+    var isTracking: Bool { !start.isEmpty }
+
+    mutating func update(_ fingers: [AnyHashable: CGPoint]) -> Bool {
+        guard fingers.count == 3 else {
+            if fingers.isEmpty { self = Self() }
+            else if isTracking || fingers.count > 3 { cancel() }
+            return false
+        }
+        guard !waitingForRelease else { return false }
+        if start.isEmpty {
+            start = fingers
+            return false
+        }
+        guard start.keys == fingers.keys else { cancel(); return false }
+        let original = spans(in: start)
+        let current = spans(in: fingers)
+        let before = original.reduce(0, +)
+        let after = current.reduce(0, +)
+        // Reject motion that leaves the triangle the same size or moves only one edge.
+        guard before - after >= 0.055, after <= before * 0.72,
+              zip(original, current).filter({ $1 < $0 * 0.85 }).count >= 2 else { return false }
+        cancel()
+        return true
+    }
+
+    mutating func cancel() {
+        start.removeAll()
+        waitingForRelease = true
+    }
+
+    private func spans(in fingers: [AnyHashable: CGPoint]) -> [CGFloat] {
+        let points = start.keys.compactMap { fingers[$0] }
+        return [(0, 1), (0, 2), (1, 2)].map { a, b in
+            hypot(points[a].x - points[b].x, points[a].y - points[b].y)
+        }
     }
 }
 
@@ -83,8 +136,16 @@ enum ReaderCurlGeometry {
 enum ReaderBookmarkGesture {
     static let pullDistance: CGFloat = 48
 
+    enum Action {
+        case bookmark, thought
+
+        init(distance: CGFloat) { self = distance < 0 ? .thought : .bookmark }
+
+        var direction: CGFloat { self == .thought ? -1 : 1 }
+    }
+
     static func starts(_ translation: CGSize) -> Bool {
-        ReaderTurnGesture.starts(along: translation.height, across: translation.width)
+        ReaderTurnGesture.starts(along: abs(translation.height), across: translation.width)
     }
 
     static func commits(_ distance: CGFloat) -> Bool {
@@ -95,6 +156,15 @@ enum ReaderBookmarkGesture {
         let distance = max(0, distance)
         let excess = max(0, distance - pullDistance)
         return min(distance, pullDistance) + 64 * excess / (excess + 96)
+    }
+
+    static func page(at x: CGFloat, in pages: [(index: Int, width: CGFloat)]) -> Int? {
+        var edge: CGFloat = 0
+        for page in pages {
+            edge += page.width
+            if x < edge { return page.index }
+        }
+        return pages.last?.index
     }
 }
 

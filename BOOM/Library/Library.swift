@@ -3,11 +3,13 @@ import UniformTypeIdentifiers
 
 enum Panel: Identifiable {
     case onboarding, settings, groups, history(String?), book(UUID), edit(UUID), importing(ImportBatch), cloudImport(UUID?)
+    case localTransfer
     var id: String {
         switch self {
         case .onboarding: "onboarding"
         case .settings: "settings"
         case .cloudImport: "cloudImport"
+        case .localTransfer: "localTransfer"
         case .groups: "groups"
         case .history(let key): "history" + (key ?? "")
         case .book(let id): "book" + id.uuidString
@@ -38,7 +40,13 @@ final class Library {
     var tab: SectionTab {
         didSet { UserDefaults.standard.set(tab.rawValue, forKey: "section") }
     }
-    var panel: Panel?
+    var panel: Panel? {
+        didSet {
+            if case let .importing(batch) = oldValue, panel?.id != batch.id.uuidString {
+                discardUnimportedTransfers(batch.receivedFiles)
+            }
+        }
+    }
     var message: String?
     var busy = false
     var group: String?
@@ -134,6 +142,12 @@ final class Library {
             if marked { data.books[location.book].volumes[location.volume].marks.insert(page) }
             else { data.books[location.book].volumes[location.volume].marks.remove(page) }
         }
+    }
+
+    func saveThought(_ text: String, volume: UUID, page: Int) -> Bool {
+        guard let location = shelf.locate(volume),
+              (0..<shelf.books[location.book].volumes[location.volume].count).contains(page) else { return false }
+        return save { $0.setThought(text, volume: volume, page: page) }
     }
 
     func cover(_ id: UUID) -> URL { directory.appending(path: id.uuidString + ".jpg") }
@@ -268,7 +282,7 @@ final class Library {
         }
     }
 
-    func scan(_ urls: [URL], addingTo: UUID? = nil, fromFinder: Bool = false) {
+    func scan(_ urls: [URL], addingTo: UUID? = nil, fromFinder: Bool = false, receivedLocally: Bool = false) {
         guard !urls.isEmpty, !busy else { return }
         let all = shelf.books.flatMap(\.volumes)
         if fromFinder, urls.count == 1, let existing = all.first(where: { $0.url == urls[0].standardizedFileURL.resolvingSymlinksInPath() }) {
@@ -283,7 +297,10 @@ final class Library {
         let worker = Task.detached(priority: .userInitiated) { ImportBatch.scan(urls, existing: paths) }
         importTask = Task {
             var batch = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                if receivedLocally { discardUnimportedTransfers(urls) }
+                return
+            }
             busy = false
             if panel?.isOnboarding == true {
                 guard !batch.items.isEmpty else {
@@ -294,9 +311,18 @@ final class Library {
             }
             batch.openAfterImport = fromFinder && batch.items.count == 1
             batch.appendTo = addingTo
-            if batch.items.count == 1 && batch.warnings.isEmpty && addingTo == nil {
+            if receivedLocally { batch.receivedFiles = urls }
+            if batch.items.count == 1 && batch.warnings.isEmpty && addingTo == nil && !receivedLocally {
                 commit(batch, plan: .individual, title: "", destination: nil)
             } else { panel = .importing(batch) }
+        }
+    }
+
+    private func discardUnimportedTransfers(_ files: [URL]) {
+        guard !files.isEmpty else { return }
+        let kept = Set(shelf.books.flatMap(\.volumes).map { $0.url.standardizedFileURL.resolvingSymlinksInPath() })
+        for file in files where !kept.contains(file.standardizedFileURL.resolvingSymlinksInPath()) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
         }
     }
 

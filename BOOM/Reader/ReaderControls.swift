@@ -4,7 +4,7 @@ enum ReaderPanel: String {
     case volumes = "分卷目录"
     case pages = "缩略图与书签"
     case options = "阅读设置"
-    case paper = "纸张设置"
+    case paper = "纸质书模拟"
     case ai = "AI 增强"
 
     var isSettings: Bool { self == .options || self == .paper }
@@ -36,9 +36,9 @@ struct ReaderButton: View {
         }
         .buttonStyle(ReaderPressStyle())
         .opacity(enabled ? 1 : 0.36)
-        .accessibilityLabel(title)
+        .accessibilityLabel(LocalizedStringKey(title))
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(title)
+        .help(LocalizedStringKey(title))
     }
 }
 
@@ -133,9 +133,9 @@ struct ReaderOptions: View {
             Button(action: openPaper) {
                 HStack {
                     Image(systemName: "book.pages")
-                    Text("纸张设置").miFont(13, .medium)
+                    Text(LocalizedStringKey(ReaderPanel.paper.rawValue)).miFont(13, .medium)
                     Spacer()
-                    Text(paperEnabled ? "已开启" : "已关闭").foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(paperEnabled ? "已开启" : "已关闭")).foregroundStyle(.secondary)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 }
                 .frame(minHeight: 32).contentShape(Rectangle())
@@ -145,7 +145,7 @@ struct ReaderOptions: View {
 
     private func option<Content: View>(_ label: String, @ViewBuilder _ control: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).miFont(13, .medium).accessibilityHidden(true)
+            Text(LocalizedStringKey(label)).miFont(13, .medium).accessibilityHidden(true)
             control().fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
         }
     }
@@ -184,8 +184,8 @@ struct MangaMonochromeControls: View {
             }.toggleStyle(.switch).controlSize(.small)
             if monochrome.enabled {
                 HStack(spacing: 10) {
-                    Text("黑白度").fixedSize()
-                    Slider(value: monochrome.$strength, in: 0...1).accessibilityLabel("黑白度")
+                    Text("对比度").fixedSize()
+                    Slider(value: monochrome.$strength, in: 0...1).accessibilityLabel("对比度")
                     Text(monochrome.strength, format: .percent.precision(.fractionLength(0)))
                         .monospacedDigit().foregroundStyle(.secondary)
                         .frame(width: 40, alignment: .trailing)
@@ -219,7 +219,7 @@ struct BackgroundPicker: View {
                         .frame(width: 32, height: 32)
                         .contentShape(Circle())
                 }
-                .accessibilityLabel(swatch.rawValue).help(swatch.rawValue)
+                .accessibilityLabel(LocalizedStringKey(swatch.rawValue)).help(LocalizedStringKey(swatch.rawValue))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }.buttonStyle(.plain)
@@ -246,7 +246,7 @@ struct VolumePicker: View {
                                 }
                                 Spacer(minLength: 2)
                                 if active { Image(systemName: "checkmark").foregroundStyle(Color.boom) }
-                                else { Text(item.completed ? "已读" : "\(item.count) 页").miFont(11).foregroundStyle(.secondary) }
+                                else { Text(item.completed ? "已读" : "\(item.count) 页" as LocalizedStringKey).miFont(11).foregroundStyle(.secondary) }
                             }
                             .padding(7)
                             .background(active ? Color.boom.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 12))

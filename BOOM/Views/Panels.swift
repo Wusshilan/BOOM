@@ -33,6 +33,7 @@ struct PanelBody: View {
         switch panel {
         case .onboarding: OnboardingView()
         case .cloudImport(let destination): CloudBrowser(destination: destination)
+        case .localTransfer: LocalTransferView()
         case .settings: PreferencesView().clipShape(RoundedRectangle(cornerRadius: 26))
         case .groups: GroupsView()
         case .history(let key): HistoryView(key: key)
@@ -59,7 +60,7 @@ struct PanelTitle: View {
             if let bookInfo {
                 BookTitle(info: bookInfo, size: 19, maxLogoWidth: 90, weight: .semibold)
             } else {
-                Text(title).miFont(19, .semibold).lineLimit(1)
+                Text(LocalizedStringKey(title)).miFont(19, .semibold).lineLimit(1)
             }
             Spacer()
             Button { store.panel = nil } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).frame(width: 22, height: 22) }

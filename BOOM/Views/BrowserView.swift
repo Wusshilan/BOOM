@@ -4,13 +4,90 @@ enum BrowserAnchor: Hashable {
     case top, activity
 }
 
+private enum LibraryMenu: Hashable {
+    case add, sort, display
+}
+
+private struct LibraryMenuAnchors: PreferenceKey {
+    static let defaultValue: [LibraryMenu: Anchor<CGRect>] = [:]
+
+    static func reduce(value: inout [LibraryMenu: Anchor<CGRect>], nextValue: () -> [LibraryMenu: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newest in newest })
+    }
+}
+
+private struct BookReorderDelegate: DropDelegate {
+    let book: Book
+    let store: Library
+    @Binding var draggingBook: UUID?
+    let reduceMotion: Bool
+
+    func dropEntered(info: DropInfo) {
+        guard let source = draggingBook, source != book.id,
+              let sourceIndex = store.shelf.books.firstIndex(where: { $0.id == source }),
+              let targetIndex = store.shelf.books.firstIndex(where: { $0.id == book.id }) else { return }
+        _ = withAnimation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.14)) {
+            store.save { shelf in
+                let moved = shelf.books.remove(at: sourceIndex)
+                let destination = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
+                shelf.books.insert(moved, at: min(destination, shelf.books.count))
+            }
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingBook = nil
+        return true
+    }
+}
+
+private struct GroupReorderDelegate: DropDelegate {
+    let group: String?
+    let store: Library
+    @Binding var draggingGroup: String?
+    let reduceMotion: Bool
+
+    func dropEntered(info: DropInfo) {
+        guard let source = draggingGroup, let target = group, source != target,
+              let sourceIndex = store.shelf.groups.firstIndex(of: source),
+              store.shelf.groups.contains(target) else { return }
+        _ = withAnimation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.14)) {
+            store.save { shelf in
+                let moved = shelf.groups.remove(at: sourceIndex)
+                let targetIndex = shelf.groups.firstIndex(of: target) ?? shelf.groups.count
+                let destination = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
+                shelf.groups.insert(moved, at: min(destination, shelf.groups.count))
+            }
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingGroup = nil
+        return true
+    }
+}
+
 struct BrowserView: View {
     @Environment(Library.self) private var store
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sort") private var sort = "最近添加"
     @AppStorage("list") private var list = false
+    @AppStorage("descending") private var descending = true
     @FocusState private var focused: Bool
+    @State private var openMenu: LibraryMenu?
+    @State private var draggingBook: UUID?
+    @State private var draggingGroup: String?
+    @FocusState private var focusedMenuButton: LibraryMenu?
+    @FocusState private var focusedMenuRow: Int?
 
     private func books(for tab: SectionTab, query: BookSearch) -> [Book] {
         let filtered = store.shelf.books.filter { book in
@@ -18,13 +95,16 @@ struct BrowserView: View {
             if tab == .search { return book.matches(query) }
             return store.group.map { book.groups.contains($0) } ?? true
         }
-        return filtered.sorted { a, b in
+        let sorted = filtered.sorted { a, b in
+            let comparison: ComparisonResult
             switch sort {
-            case "书名": return a.info.title.localizedStandardCompare(b.info.title) == .orderedAscending
-            case "最近阅读": return (a.last?.lastRead ?? .distantPast) > (b.last?.lastRead ?? .distantPast)
-            default: return a.added > b.added
+            case "书名": comparison = a.info.title.localizedStandardCompare(b.info.title)
+            case "最近阅读": comparison = (a.last?.lastRead ?? .distantPast).compare(b.last?.lastRead ?? .distantPast)
+            default: comparison = a.added.compare(b.added)
             }
+            return descending ? comparison == .orderedDescending : comparison == .orderedAscending
         }
+        return sort == "手动" && tab == .books ? store.shelf.books.filter(filtered.contains) : sorted
     }
 
     var body: some View {
@@ -51,6 +131,40 @@ struct BrowserView: View {
         .padding(.leading, 16).padding(.trailing, 42)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(scheme == .dark ? Color(white: 0.09) : Color(white: store.tab == .home ? 1 : 249 / 255))
+        .overlayPreferenceValue(LibraryMenuAnchors.self) { anchors in
+            GeometryReader { geometry in
+                ZStack(alignment: .topLeading) {
+                    if openMenu != nil, store.tab == .books {
+                        Color.clear.contentShape(Rectangle())
+                            .onTapGesture { point in
+                                let target = anchors.first { geometry[$0.value].contains(point) }?.key
+                                setMenu(target == openMenu ? nil : target)
+                            }
+                            .accessibilityHidden(true)
+                            .transition(.identity)
+                    }
+                    if let openMenu, let anchor = anchors[openMenu], store.tab == .books {
+                        let button = geometry[anchor]
+                        libraryMenu(openMenu)
+                            .padding(8)
+                            .frame(width: 192)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                            .id(openMenu)
+                            .transition(GlassPresentation.transition(anchor: .topTrailing, offset: -8,
+                                                                     reduceMotion: reduceMotion))
+                            .padding(.leading, max(0, button.maxX - 192))
+                            .padding(.top, button.maxY + 4)
+                            .zIndex(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .animation(GlassPresentation.motion(opening: openMenu != nil, reduceMotion: reduceMotion), value: openMenu)
+                .allowsHitTesting(openMenu != nil)
+            }
+        }
+        .onChange(of: store.tab) { setMenu(nil) }
+        .onChange(of: store.panel?.id) { setMenu(nil) }
+        .onChange(of: store.busy) { if store.busy { setMenu(nil) } }
     }
 
     private func tabPage(_ tab: SectionTab, size: CGSize) -> some View {
@@ -102,7 +216,7 @@ struct BrowserView: View {
 
     private func header(for tab: SectionTab) -> some View {
         HStack(spacing: 0) {
-            Text(tab.rawValue).miFont(20, .semibold)
+            Text(LocalizedStringKey(tab.rawValue)).miFont(20, .semibold)
             Spacer()
             if tab == .home {
                 Button { store.panel = .settings } label: { headerIcon("Settings") }
@@ -114,11 +228,7 @@ struct BrowserView: View {
                 } else if let status = store.metadataStatus {
                     Text(status).miFont(11).foregroundStyle(.secondary).padding(.trailing, 6)
                 }
-                Menu {
-                    Button("从本机添加…") { store.choose() }
-                    Button("从云添加…") { store.panel = .cloudImport(nil) }
-                } label: { headerIcon("Import") }
-                .frame(width: 40).help("添加漫画").accessibilityLabel("添加漫画")
+                menuButton(.add, icon: "Import", title: "添加漫画")
                 Button { store.refreshBookMetadata() } label: {
                     headerControl {
                         if store.metadataProgress != nil {
@@ -130,41 +240,93 @@ struct BrowserView: View {
                 }
                 .disabled(store.metadataProgress != nil || store.shelf.books.isEmpty)
                 .help("刷新书库并刮削漫画资料").accessibilityLabel("刷新书库资料")
-                Menu {
-                    Picker("排序", selection: $sort) {
-                        ForEach(Preferences.sortOptions, id: \.self) { Text($0) }
-                    }.pickerStyle(.inline)
-                } label: { headerIcon("Sort") }
-                    .frame(width: 40).help("排序").accessibilityLabel("排序")
-                Menu {
-                    Picker("显示方式", selection: $list) {
-                        Text("封面网格").tag(false)
-                        Text("列表").tag(true)
-                    }.pickerStyle(.inline)
-                    Button("管理分组") { store.panel = .groups }
-                    Button("设置…") { store.panel = .settings }
-                } label: { headerIcon("LibraryMenu") }
-                    .frame(width: 40).help("显示选项").accessibilityLabel("显示选项")
+                menuButton(.sort, icon: "Sort", title: "排序")
+                menuButton(.display, icon: "LibraryMenu", title: "菜单")
             }
         }
-        .padding(.trailing, 10).buttonStyle(.plain).menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .padding(.trailing, 10).buttonStyle(.plain)
     }
 
     private func headerIcon(_ name: String) -> some View {
         headerControl {
-            if let source = NSImage(named: name) {
-                // Borderless menus use the image itself as their label.
-                let color = NSColor(white: scheme == .dark ? 0.86 : 0.13, alpha: 1)
-                let image = NSImage(size: source.size, flipped: false) { rect in
-                    source.draw(in: rect)
-                    color.setFill()
-                    rect.fill(using: .sourceIn)
-                    return true
+            Glyph(name).foregroundStyle(Color(white: scheme == .dark ? 0.86 : 0.13))
+        }
+    }
+
+    private func menuButton(_ menu: LibraryMenu, icon: String, title: String) -> some View {
+        Button { setMenu(openMenu == menu ? nil : menu) } label: { headerIcon(icon) }
+            .focused($focusedMenuButton, equals: menu)
+            .help(LocalizedStringKey(title)).accessibilityLabel(LocalizedStringKey(title))
+            .accessibilityAddTraits(openMenu == menu ? .isSelected : [])
+            .anchorPreference(key: LibraryMenuAnchors.self, value: .bounds) { [menu: $0] }
+    }
+
+    private func setMenu(_ menu: LibraryMenu?) {
+        openMenu = menu
+    }
+
+    private func libraryMenu(_ menu: LibraryMenu) -> some View {
+        let rowCount = switch menu {
+        case .add: 3
+        case .sort: Preferences.sortOptions.count + 4
+        case .display: 4
+        }
+        return VStack(spacing: 2) {
+            switch menu {
+            case .add:
+                menuRow("从本机添加…", index: 0) { store.choose() }
+                menuRow("从云添加…", index: 1) { store.panel = .cloudImport(nil) }
+                menuRow("局域网传书…", index: 2) { store.panel = .localTransfer }
+            case .sort:
+                menuRow("封面网格", index: 0, selected: !list) { list = false }
+                menuRow("列表", index: 1, selected: list) { list = true }
+                Divider().padding(.vertical, 3)
+                ForEach(Array(Preferences.sortOptions.enumerated()), id: \.element) { index, option in
+                    menuRow(option, index: index + 2, selected: sort == option) { sort = option }
                 }
-                Image(nsImage: image).renderingMode(.original).accessibilityHidden(true)
+                Divider().padding(.vertical, 3)
+                menuRow("正序", index: Preferences.sortOptions.count + 2, selected: !descending) { descending = false }
+                menuRow("倒序", index: Preferences.sortOptions.count + 3, selected: descending) { descending = true }
+            case .display:
+                menuRow("封面网格", index: 0, selected: !list) { list = false }
+                menuRow("列表", index: 1, selected: list) { list = true }
+                Divider().padding(.vertical, 3)
+                menuRow("管理分组", index: 2) { store.panel = .groups }
+                menuRow("设置…", index: 3) { store.panel = .settings }
             }
         }
+        .onAppear { focusedMenuRow = 0 }
+        .onExitCommand {
+            setMenu(nil)
+            focusedMenuButton = menu
+        }
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: focusedMenuRow = ((focusedMenuRow ?? 0) + rowCount - 1) % rowCount
+            case .down: focusedMenuRow = ((focusedMenuRow ?? -1) + 1) % rowCount
+            default: break
+            }
+        }
+    }
+
+    private func menuRow(_ title: String, index: Int, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button {
+            setMenu(nil)
+            action()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark").opacity(selected ? 1 : 0)
+                    .frame(width: 14).accessibilityHidden(true)
+                Text(LocalizedStringKey(title))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 9).frame(minHeight: 30)
+            .background(focusedMenuRow == index ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focused($focusedMenuRow, equals: index)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func headerControl<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -183,7 +345,7 @@ struct BrowserView: View {
                     Button("按名称排列") { store.save { $0.groups.sort() } }
                 } label: { Glyph("GroupsMenu").frame(width: 26, height: 25) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26).accessibilityLabel("分组选项")
-            }.padding(.trailing, 18)
+            }.padding(.trailing, 2)
             VStack(spacing: 10) {
                 groupButton(nil)
                 ForEach(store.shelf.groups, id: \.self) { groupButton($0) }
@@ -194,10 +356,17 @@ struct BrowserView: View {
     private func groupButton(_ group: String?) -> some View {
         let active = store.group == group
         return Button { store.group = group } label: {
-            Text(group ?? "全部").miFont(13, active ? .semibold : .regular).lineLimit(1)
+            Text(group ?? AppText.string("全部")).miFont(13, active ? .semibold : .regular).lineLimit(1)
                 .foregroundStyle(active ? Color.white : .secondary)
                 .padding(.leading, 14).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                 .background(active ? Color.boom : .clear, in: Capsule()).contentShape(Capsule())
+            .onDrag {
+                draggingGroup = group
+                return NSItemProvider(object: (group ?? "") as NSString)
+            }
+            .onDrop(of: [.text], delegate: GroupReorderDelegate(
+                group: group, store: store, draggingGroup: $draggingGroup, reduceMotion: reduceMotion
+            ))
         }
     }
 
@@ -265,6 +434,7 @@ struct BrowserView: View {
                         Label("导入漫画", systemImage: "plus").padding(.horizontal, 12)
                     }.buttonStyle(.glassCapsuleProminent).controlSize(.large)
                     Button("从云添加…") { store.panel = .cloudImport(nil) }
+                    Button("局域网传书…") { store.panel = .localTransfer }
                     Text("或将文件、文件夹拖到这里").foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity, minHeight: max(0, minHeight))
@@ -279,6 +449,14 @@ struct BrowserView: View {
                         BookCell(book: book, list: list, query: query)
                     }
                     .buttonStyle(.plain)
+                    .onDrag {
+                        draggingBook = book.id
+                        sort = "手动"
+                        return NSItemProvider(object: book.id.uuidString as NSString)
+                    }
+                    .onDrop(of: [.text], delegate: BookReorderDelegate(
+                        book: book, store: store, draggingBook: $draggingBook, reduceMotion: reduceMotion
+                    ))
                     .contextMenu {
                         Button("继续阅读") { store.open(book.current) }
                         Button("从本机追加卷册…") { store.choose(addingTo: book.id) }

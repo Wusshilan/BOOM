@@ -1,5 +1,45 @@
 import SwiftUI
 
+enum GlassPresentation {
+    static func motion(opening: Bool, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return opening ? .easeOut(duration: 0.20) : .easeIn(duration: 0.14)
+    }
+
+    static func transition(anchor: UnitPoint = .center, offset: CGFloat = 8, reduceMotion: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .identity }
+        return .asymmetric(
+            insertion: .scale(scale: 0.96, anchor: anchor)
+                .combined(with: .offset(y: offset))
+                .combined(with: .opacity),
+            removal: .scale(scale: 0.98, anchor: anchor)
+                .combined(with: .offset(y: offset / 2))
+                .combined(with: .opacity)
+        )
+    }
+}
+
+struct GlassPresentationLayer<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isPresented: Bool
+    var anchor: UnitPoint = .center
+    var offset: CGFloat = 8
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ZStack {
+            if isPresented {
+                content()
+                    .transition(GlassPresentation.transition(anchor: anchor, offset: offset, reduceMotion: reduceMotion))
+                    .zIndex(1)
+            }
+        }
+        .allowsHitTesting(isPresented)
+        .accessibilityHidden(!isPresented)
+        .animation(GlassPresentation.motion(opening: isPresented, reduceMotion: reduceMotion), value: isPresented)
+    }
+}
+
 enum PageAnimation: String, CaseIterable {
     case slide = "平移", curl = "仿真", cover = "覆盖", fade = "渐变", none = "无动画"
 
@@ -114,10 +154,13 @@ extension PrimitiveButtonStyle where Self == GlassCapsuleStyle {
 struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
     @Environment(\.typeScale) private var typeScale
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.locale) private var locale
     let label: String
     @Binding var selection: Value
     let options: [(Value, String)]
     var compact = false
+    var systemImages: [String] = []
+    var showsTitles = true
 
     final class Coordinator: NSObject {
         var select: (Int) -> Void = { _ in }
@@ -127,9 +170,8 @@ struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(labels: options.map(\.1), trackingMode: .selectOne,
+        let control = NSSegmentedControl(labels: options.map { AppText.string($0.1, locale: locale) }, trackingMode: .selectOne,
                                          target: context.coordinator, action: #selector(Coordinator.changed(_:)))
-        control.setAccessibilityLabel(label)
         control.borderShape = .capsule
         control.selectedSegmentBezelColor = NSColor(.boom)
         return control
@@ -144,9 +186,22 @@ struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
             control.invalidateIntrinsicContentSize()
         }
         control.isEnabled = isEnabled
+        control.setAccessibilityLabel(AppText.string(label, locale: locale))
         if control.segmentCount != options.count { control.segmentCount = options.count }
-        for (index, option) in options.enumerated() where control.label(forSegment: index) != option.1 {
-            control.setLabel(option.1, forSegment: index)
+        for (index, option) in options.enumerated() {
+            let localized = AppText.string(option.1, locale: locale)
+            let title = showsTitles ? localized : ""
+            if control.label(forSegment: index) != title {
+                control.setLabel(title, forSegment: index)
+            }
+            if systemImages.indices.contains(index) {
+                control.setImage(NSImage(systemSymbolName: systemImages[index], accessibilityDescription: localized),
+                                 forSegment: index)
+                control.setToolTip(localized, forSegment: index)
+            } else if control.image(forSegment: index) != nil {
+                control.setImage(nil, forSegment: index)
+                control.setToolTip(nil, forSegment: index)
+            }
         }
         let selected = options.firstIndex { $0.0 == selection } ?? -1
         if selected != control.selectedSegment { control.selectedSegment = selected }

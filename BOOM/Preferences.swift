@@ -31,13 +31,17 @@ enum StartPage: String, CaseIterable {
     case last = "上次页面", home = "首页", books = "书库", search = "搜索"
 }
 
+enum VolumeLayoutButtonStyle: String, CaseIterable {
+    case icon = "图标", text = "文字", iconAndText = "图标＋文字"
+}
+
 enum ReadingDirection: String, CaseIterable {
     case automatic = "自动", left = "从左向右", right = "从右向左"
     case down = "从上向下", up = "从下向上"
 }
 
 enum Preferences {
-    static let sortOptions = ["最近添加", "最近阅读", "书名"]
+    static let sortOptions = ["最近添加", "最近阅读", "书名", "手动"]
     static let idleMinutes = [1, 3, 5, 10, 15, 30]
 
     static var initialTab: SectionTab {

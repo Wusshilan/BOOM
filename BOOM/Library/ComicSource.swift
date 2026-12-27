@@ -249,6 +249,7 @@ struct ImportBatch: Identifiable {
     var rootName = ""
     var appendTo: UUID?
     var openAfterImport = false
+    var receivedFiles = [URL]()
 
     static func scan(_ urls: [URL], existing: Set<URL>) -> ImportBatch {
         var result = ImportBatch()

@@ -107,12 +107,12 @@ struct DashboardBooks: View {
         }
     }
 
-    private func action(for book: Book, volume: Volume) -> String {
+    private func action(for book: Book, volume: Volume) -> LocalizedStringKey {
         if volume.completed { return "重新阅读" }
         if let last = book.last, last.completed,
            let prior = book.volumes.firstIndex(where: { $0.id == last.id }),
            let next = book.volumes.firstIndex(where: { $0.id == volume.id }), next > prior {
-            return "阅读下一\(book.unit)"
+            return "阅读下一\(AppText.string(book.unit))"
         }
         return volume.lastRead == nil ? "开始阅读" : "继续阅读"
     }
@@ -124,7 +124,7 @@ struct DashboardBooks: View {
                 Cover(volume: volume).frame(width: 21, height: 31).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(book.info.title).miFont(12, .medium).lineLimit(1)
-                    Text(volume.lastRead == nil ? "\(book.label(volume)) · 待读" : "\(book.label(volume)) · 第 \(volume.page + 1) 页")
+                    Text(volume.lastRead == nil ? "\(book.label(volume)) · 待读" : "\(book.label(volume)) · 第 \(volume.page + 1) 页" as LocalizedStringKey)
                         .miFont(10).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)

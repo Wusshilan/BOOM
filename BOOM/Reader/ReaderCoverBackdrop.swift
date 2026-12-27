@@ -31,15 +31,21 @@ enum CoverBlurTone: String, CaseIterable {
 struct ReaderCoverBackdrop: View {
     let artwork: CGImage
     let tone: CoverBlurTone
+    let paper: PaperStyle
 
     var body: some View {
         GeometryReader { geometry in
-            Image(decorative: artwork, scale: 1).resizable().scaledToFill()
+            let backdrop = Image(decorative: artwork, scale: 1).resizable().scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipped()
                 .blur(radius: 38, opaque: true)
                 .overlay(tone.tint)
                 .clipped()
+            if paper.enabled {
+                paper.backdrop(backdrop.drawingGroup(colorMode: .nonLinear))
+            } else {
+                backdrop
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

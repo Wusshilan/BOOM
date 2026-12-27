@@ -6,6 +6,14 @@ struct ReaderInteractionTests {
     @MainActor static func main() async throws {
         let decoder = JSONDecoder()
         let encoder = JSONEncoder()
+        var shelf = try decoder.decode(Shelf.self, from: Data(#"{"books":[],"readings":[],"groups":[],"searches":[]}"#.utf8))
+        let volumeID = UUID()
+        shelf.setThought("第一行\n第二行", volume: volumeID, page: 2)
+        shelf.setThought("另一页", volume: volumeID, page: 3)
+        shelf = try decoder.decode(Shelf.self, from: encoder.encode(shelf))
+        precondition(shelf.pageThoughts?[volumeID]?[2] == "第一行\n第二行")
+        shelf.setThought(" \n", volume: volumeID, page: 2)
+        precondition(shelf.pageThoughts?[volumeID] == [3: "另一页"])
         var book = Book(info: BookInfo(title: "Test"), volumes: [], rightToLeft: true)
         let legacy = try decoder.decode(Book.self, from: encoder.encode(book))
         precondition(legacy.pageDirection == nil && legacy.readingDirection == .rightToLeft)
@@ -19,6 +27,24 @@ struct ReaderInteractionTests {
             precondition(direction.isVertical == vertical && direction.forward == forward)
             precondition(restored.rightToLeft == (direction != .leftToRight))
         }
+
+        var closePinch = ReaderClosePinch()
+        let spreadFingers: [AnyHashable: CGPoint] = [1: CGPoint(x: 0.2, y: 0.1), 2: CGPoint(x: 0.8, y: 0.1), 3: CGPoint(x: 0.5, y: 0.5)]
+        let gathered = spreadFingers.mapValues { CGPoint(x: 0.5 + ($0.x - 0.5) * 0.55, y: 0.25 + ($0.y - 0.25) * 0.55) }
+        let translated = spreadFingers.mapValues { CGPoint(x: $0.x + 0.1, y: $0.y + 0.1) }
+        precondition(!closePinch.update(spreadFingers.filter { $0.key != AnyHashable(3) }))
+        precondition(!closePinch.isTracking)
+        precondition(!closePinch.update(spreadFingers) && closePinch.isTracking)
+        precondition(!closePinch.update(translated))
+        precondition(closePinch.update(gathered) && !closePinch.isTracking)
+        precondition(!closePinch.update(gathered))
+        precondition(!closePinch.update([:]))
+        precondition(!closePinch.update(spreadFingers.merging([4: .zero]) { first, _ in first }))
+        precondition(!closePinch.update(gathered) && !closePinch.isTracking)
+        precondition(!closePinch.update([:]))
+        precondition(!closePinch.update(spreadFingers))
+        precondition(!closePinch.update(gathered.filter { $0.key != AnyHashable(3) }))
+        precondition(!closePinch.update(gathered) && !closePinch.isTracking)
 
         let windowSize = CGSize(width: 800, height: 600)
         let drag = ReaderCurlGeometry.travel(progress: 0.4, span: 1000, crossSpan: 600,
@@ -109,6 +135,25 @@ struct ReaderInteractionTests {
         view.smartMagnify(with: mouse(.leftMouseDown, 640))
         precondition(events == ["down", "drag", "up", "wheel", "double"])
 
+        view.events?.releasesTapImmediately = { abs($0.x - 400) < 100 }
+        events.removeAll()
+        view.mouseDown(with: mouse(.leftMouseDown, 400))
+        view.mouseUp(with: mouse(.leftMouseUp, 400))
+        precondition(events == ["down", "up"], "The toolbar click must release before the double-click timeout")
+
+        events.removeAll()
+        view.mouseDown(with: mouse(.leftMouseDown, 770))
+        view.mouseUp(with: mouse(.leftMouseUp, 770))
+        precondition(events == ["down"])
+        view.mouseDown(with: mouse(.leftMouseDown, 770))
+        view.mouseUp(with: mouse(.leftMouseUp, 770))
+        precondition(events.last == "double" && !events.contains("up"))
+
+        let firstTap = ReaderTap(point: focus, time: 10)
+        precondition(firstTap.pairs(with: ReaderTap(point: focus, time: 10.25), within: 0.5))
+        precondition(!firstTap.pairs(with: ReaderTap(point: focus, time: 10.75), within: 0.5))
+        precondition(!firstTap.pairs(with: ReaderTap(point: .zero, time: 10.25), within: 0.5))
+
         var distances = [CGFloat]()
         var releases = [CGFloat]()
         var cancellations = 0
@@ -173,13 +218,18 @@ struct ReaderInteractionTests {
         precondition(releases.last == 6 && releases.count == 5)
 
         var bookmarkPulls = 0
+        var thoughtPulls = 0
         var bookmarkDistances = [CGFloat]()
         var bookmarkCancellations = 0
-        view.events?.pullBookmark = { pull in
+        view.events?.pullBookmark = { pull, _ in
             switch pull {
             case let .changed(distance): bookmarkDistances.append(distance)
             case let .ended(distance):
-                if ReaderBookmarkGesture.commits(distance) { bookmarkPulls += 1 }
+                let action = ReaderBookmarkGesture.Action(distance: distance)
+                if ReaderBookmarkGesture.commits(distance * action.direction) {
+                    if action == .bookmark { bookmarkPulls += 1 }
+                    else { thoughtPulls += 1 }
+                }
             case .cancelled: bookmarkCancellations += 1
             }
             return true
@@ -195,12 +245,17 @@ struct ReaderInteractionTests {
             view.scrollWheel(with: trackpad(.began, y: distance))
             view.scrollWheel(with: trackpad(phase))
         }
-        precondition(bookmarkPulls == 1 && bookmarkCancellations == 1)
+        precondition(bookmarkPulls == 1 && thoughtPulls == 1 && bookmarkCancellations == 1)
         view.scrollWheel(with: trackpad(.began, y: 70))
         view.scrollWheel(with: trackpad(.changed, y: -65))
         view.scrollWheel(with: trackpad(.ended))
         precondition(Array(bookmarkDistances.suffix(2)) == [70, 5] && bookmarkPulls == 1)
         precondition(!ReaderBookmarkGesture.starts(CGSize(width: 60, height: 50)))
+        precondition(ReaderBookmarkGesture.starts(CGSize(width: 5, height: -50)))
+        precondition(ReaderBookmarkGesture.Action(distance: 50) == .bookmark)
+        precondition(ReaderBookmarkGesture.Action(distance: -50) == .thought)
+        precondition(ReaderBookmarkGesture.page(at: 299, in: [(3, 300), (2, 500)]) == 3)
+        precondition(ReaderBookmarkGesture.page(at: 300, in: [(3, 300), (2, 500)]) == 2)
         precondition(ReaderBookmarkGesture.offset(30) == 30 && ReaderBookmarkGesture.offset(-5) == 0)
 
         view.events?.verticalTurning = true

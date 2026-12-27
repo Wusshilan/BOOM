@@ -6,27 +6,24 @@ struct OnboardingView: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @AppStorage("paperColor") private var background = PaperColor.ink
-    @State private var page = Page.shelf
+    @State private var page = Page.tour
+    @State private var poster = OnboardingPoster.shelf
 
     private enum Page: Int, CaseIterable {
-        case shelf, reader, home, preferences, habits, library
-
-        var isIntroduction: Bool { rawValue < Page.preferences.rawValue }
+        case tour, preferences, habits, library
 
         var copy: (title: String, emphasis: String, description: String) {
             switch self {
-            case .shelf: ("整理你的", "漫画书库", "把漫画拖进 BOOM!，将同一部作品的卷册合在一起，再按喜好分组。")
-            case .reader: ("像翻纸书一样", "读漫画", "双页展开，轻拖页角翻页。长按进度条再拖动，就能预览其他页面。")
-            case .home: ("从上次那一页", "接着读", "BOOM! 会记住你读到的卷册和页码。在首页点「继续阅读」就能接着看。")
+            case .tour: ("欢迎来到", "BOOM!", "点击海报或左右拖动，探索书库、阅读器和首页。")
             case .preferences: ("选择漫画的", "默认读法", "这些选项只影响新导入的漫画。已有作品会保留各自的阅读设置。")
             case .habits: ("设置你的", "阅读习惯", "这些设置适用于所有漫画。以后可以在「设置」的「阅读」中修改。")
             case .library: ("把漫画加入", "你的书库", "漫画文件会保留在原处。你也可以把文件夹或文件直接拖到这里。")
             }
         }
 
-        var nextTitle: String {
+        var nextTitle: LocalizedStringKey {
             switch self {
-            case .home: "设置阅读习惯"
+            case .tour: "开始设置"
             case .library: "稍后添加"
             default: "下一步"
             }
@@ -35,13 +32,13 @@ struct OnboardingView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let margin = min(64, geo.size.width * 0.055)
+            let margin = min(64, geo.size.width * 0.04)
             let width = min(1160, geo.size.width - 2 * margin)
             VStack(spacing: 16) {
                 header
-                HStack(spacing: width * 0.055) {
+                HStack(spacing: width * 0.04) {
                     introduction
-                        .frame(width: width * 0.33, alignment: .leading)
+                        .frame(width: width * 0.30, alignment: .leading)
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -63,10 +60,7 @@ struct OnboardingView: View {
                 .accessibilityHidden(true)
             Text("BOOM!").font(.system(size: 22, weight: .heavy, design: .rounded))
             Spacer()
-            if page.isIntroduction {
-                Button("跳过介绍") { show(.preferences) }
-                    .buttonStyle(.plain).miFont(13, .medium).foregroundStyle(.secondary)
-            } else if page != .library {
+            if page != .library {
                 Button("跳到书库设置") { show(.library) }
                     .buttonStyle(.plain).miFont(13, .medium).foregroundStyle(.secondary)
             }
@@ -77,29 +71,29 @@ struct OnboardingView: View {
         let copy = page.copy
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(copy.title)
-                Text(copy.emphasis).foregroundStyle(Color.boom)
+                Text(LocalizedStringKey(copy.title))
+                Text(LocalizedStringKey(copy.emphasis)).foregroundStyle(Color.boom)
             }
             .miFont(33, .semibold).lineLimit(1).minimumScaleFactor(0.7)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            Text(copy.description).miFont(14)
+            Text(LocalizedStringKey(copy.description)).miFont(14)
                 .foregroundStyle(.secondary).lineSpacing(5)
                 .fixedSize(horizontal: false, vertical: true)
+            if page == .tour {
+                Image("Tour-\(poster.rawValue)")
+                    .resizable().scaledToFit()
+                    .clipShape(.rect(cornerRadius: 8))
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.16)) }
+                    .accessibilityLabel(poster.title)
+            }
         }
     }
 
     @ViewBuilder private var detail: some View {
         switch page {
-        case .shelf:
-            TourScreenshot(name: "Tour-shelf", label: "书库中的作品和卷数",
-                           focus: CGRect(x: 545, y: 145, width: 266, height: 444))
-        case .reader:
-            TourScreenshot(name: "Tour-reader", label: "《秘密战争》第 0 卷第 11 页和阅读进度条",
-                           focus: CGRect(x: 482, y: 1173, width: 956, height: 103))
-        case .home:
-            TourScreenshot(name: "Tour-home", label: "首页的继续阅读和阅读统计",
-                           focus: CGRect(x: 198, y: 232, width: 571, height: 329))
+        case .tour:
+            OnboardingPosterWall(selection: $poster)
         case .preferences, .habits, .library:
             ScrollView {
                 if page == .library {
@@ -176,7 +170,7 @@ struct OnboardingView: View {
                 .keyboardShortcut(.defaultAction)
             } else {
                 Button(page.nextTitle) { store.finishOnboarding() }
-                    .buttonStyle(.plain).miFont(13, .medium).foregroundStyle(.secondary)
+                    .buttonStyle(.glassCapsuleProminent).keyboardShortcut(.defaultAction)
             }
         }.frame(height: 42)
     }
@@ -205,52 +199,6 @@ struct OnboardingView: View {
     }
 }
 
-private struct TourScreenshot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let name: String
-    let label: String
-    // Detail bounds in the original screenshots, each 1920 pixels wide.
-    let focus: CGRect
-    @State private var entered = false
-    @State private var enlarged = false
-
-    var body: some View {
-        let screenshot = Image(name).resizable().interpolation(.high)
-        screenshot
-            .scaledToFit()
-            .overlay(Color.black.opacity(enlarged ? 0.12 : 0))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .shadow(color: .black.opacity(0.14), radius: 22, y: 12)
-            .overlay {
-                GeometryReader { geo in
-                    let scale = geo.size.width / 1920
-                    let rect = focus.applying(.init(scaleX: scale, y: scale))
-                    screenshot
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .offset(x: -rect.minX, y: -rect.minY)
-                        .frame(width: rect.width, height: rect.height, alignment: .topLeading)
-                        .clipShape(RoundedRectangle(cornerRadius: min(rect.height / 2, 12)))
-                        .shadow(color: .black.opacity(enlarged ? 0.28 : 0), radius: 10, y: 5)
-                        .scaleEffect(enlarged ? 1.38 : 1)
-                        .position(x: rect.midX, y: rect.midY)
-                }
-            }
-            .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(.isImage)
-            .scaleEffect(entered || reduceMotion ? 1 : 0.93)
-            .opacity(entered || reduceMotion ? 1 : 0)
-            .task(id: reduceMotion) {
-                guard !reduceMotion else { enlarged = false; return }
-                withAnimation(.smooth(duration: 0.55)) { entered = true }
-                do {
-                    try await Task.sleep(for: .milliseconds(850))
-                    withAnimation(.spring(duration: 0.55, bounce: 0.17)) { enlarged = true }
-                    try await Task.sleep(for: .seconds(2))
-                    withAnimation(.smooth(duration: 0.45)) { enlarged = false }
-                } catch { return }
-            }
-    }
-}
-
 private struct ImportOption: View {
     let symbol: String
     let title: String
@@ -268,8 +216,8 @@ private struct ImportOption: View {
                     .background(Color.boom.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(title).miFont(15, .semibold)
-                    Text(detail).miFont(12).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(title)).miFont(15, .semibold)
+                    Text(LocalizedStringKey(detail)).miFont(12).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

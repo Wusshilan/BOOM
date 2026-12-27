@@ -17,6 +17,7 @@ struct ReaderView: View {
     private var monochrome = MangaMonochrome()
     private var gestures = ReaderGestures()
     @State private var readerPanel: ReaderPanel?
+    @State private var controlsOpeningTap: ReaderTap?
     @State private var isFullScreen = false
     @State private var isLandscape = false
     @State private var pageAI = ReaderAIState()
@@ -51,10 +52,16 @@ struct ReaderView: View {
     @State private var jumpOrigin: Location?
     @State private var bookmarkNotice: Date?
     @State private var bookmarkPull = BookmarkPullState()
+    @State private var thoughtPage: Location?
+    @State private var closingThought: Location?
+    @State private var thoughtDraft = ""
+    @State private var thoughtSaveFailed = false
+    @State private var thoughtPullBack: CGFloat = 0
     @GestureState private var scrollHold = false
-    private struct Location: Hashable {
+    fileprivate struct Location: Hashable, Identifiable {
         let volume: UUID
         let page: Int
+        var id: Self { self }
     }
     @State private var scrollPosition = ScrollPosition(idType: Location.self)
     @State private var scrollOffset = CGPoint.zero
@@ -93,15 +100,15 @@ struct ReaderView: View {
 
         var title: String {
             switch self {
-            case let .download(request, _): "下载\(request.operation.title)模型？"
-            case .upload: "将当前漫画页发送给 AI 服务？"
+            case let .download(request, _): AppText.format("下载\(AppText.string(request.operation.title))模型？")
+            case .upload: AppText.string("将当前漫画页发送给 AI 服务？")
             }
         }
 
         var actionTitle: String {
             switch self {
-            case .download: "下载并启用"
-            case .upload: "发送并处理"
+            case .download: AppText.string("下载并启用")
+            case .upload: AppText.string("发送并处理")
             }
         }
     }
@@ -115,9 +122,11 @@ struct ReaderView: View {
     private var start: Int { pages[0] }
     private var canAnimate: Bool { !reduceMotion && pageAnimation != .none && zoom == 1 }
     private var menuVisible: Bool { store.controlsVisible || readerPanel != nil }
-    private var pageInputEnabled: Bool { !menuVisible && pageSeek == nil && !scrollHold && !finished && problem == nil }
+    private var pageInputEnabled: Bool {
+        !menuVisible && pageSeek == nil && thoughtPage == nil && !scrollHold && !finished && problem == nil
+    }
     private var zoomMotion: Animation? { reduceMotion ? nil : .smooth(duration: 0.28) }
-    private var paper: Color { background.color }
+    private var paperBackground: some View { style.backdrop(background.color) }
     private var visibleImages: [Int: CGImage] { imageVolume == volume.id ? images : store.transitionPages }
     private var readerScheme: ColorScheme {
         let coverVisible = book.mode == .scrolling
@@ -157,7 +166,8 @@ struct ReaderView: View {
 
     private var autoTurnKey: String? {
         guard autoTurnEnabled, store.active, store.reading == volume.id, store.panel == nil, !store.busy,
-              readerPanel == nil, pendingAI == nil, pageSeek == nil, !scrollHold,
+              readerPanel == nil, pendingAI == nil, pageSeek == nil, thoughtPage == nil,
+              bookmarkPull.session == nil, !scrollHold,
               !finished, problem == nil, aiReady, !aiDisplayLocked,
               anchor == nil, queued.isEmpty else { return nil }
         if book.mode == .scrolling {
@@ -171,90 +181,100 @@ struct ReaderView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                paper.ignoresSafeArea()
+                paperBackground.ignoresSafeArea()
                 if book.mode == .scrolling {
                     continuous(geo.size)
-                        .allowsHitTesting(!menuVisible)
-                        .accessibilityHidden(!pageInputEnabled)
+                        .allowsHitTesting(!menuVisible || thoughtPage != nil)
+                        .accessibilityHidden(!pageInputEnabled && thoughtPage == nil)
                 } else {
                     paginated(geo.size)
-                        .allowsHitTesting(!menuVisible)
-                        .accessibilityHidden(!pageInputEnabled)
+                        .allowsHitTesting(!menuVisible || thoughtPage != nil)
+                        .accessibilityHidden(!pageInputEnabled && thoughtPage == nil)
                         .task(id: readKey) { await loadPages() }
                 }
                 Color.black.opacity(1 - ReaderBrightness.clamped(pageSeek?.brightnessPreview ?? brightness))
                     .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-                if let preview = pageSeek?.brightnessPreview {
-                    Label(preview.formatted(.percent.precision(.fractionLength(0))),
-                          systemImage: preview > 0.5 ? "sun.max.fill" : "sun.min.fill")
-                        .miFont(15, .semibold).monospacedDigit()
-                        .padding(.horizontal, 18).padding(.vertical, 10)
-                        .glassEffect(.regular, in: .capsule)
-                        .allowsHitTesting(false)
-                        .accessibilityLabel("阅读亮度")
-                        .accessibilityValue(preview.formatted(.percent.precision(.fractionLength(0))))
+                GlassPresentationLayer(isPresented: pageSeek?.brightnessPreview != nil) {
+                    if let preview = pageSeek?.brightnessPreview {
+                        Label(preview.formatted(.percent.precision(.fractionLength(0))),
+                              systemImage: preview > 0.5 ? "sun.max.fill" : "sun.min.fill")
+                            .miFont(15, .semibold).monospacedDigit()
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .glassEffect(.regular, in: .capsule)
+                            .allowsHitTesting(false)
+                            .accessibilityLabel("阅读亮度")
+                            .accessibilityValue(preview.formatted(.percent.precision(.fractionLength(0))))
+                    }
                 }
-                if menuVisible || pageSeek?.showsProgress == true {
-                    readerChrome(geo.size)
-                        .allowsHitTesting(menuVisible)
-                        .transition(.opacity)
+                readerChrome(geo.size)
+                    .allowsHitTesting(menuVisible && thoughtPage == nil)
+                    .accessibilityHidden(thoughtPage != nil)
+                GlassPresentationLayer(isPresented: jumpOrigin?.volume == volume.id && pageSeek == nil &&
+                                       readerPanel == nil && thoughtPage == nil && !finished && problem == nil, anchor: .bottom) {
+                    if let jumpOrigin { undoJumpButton(jumpOrigin) }
                 }
-                if let jumpOrigin, jumpOrigin.volume == volume.id,
-                   pageSeek == nil, readerPanel == nil, !finished, problem == nil {
-                    undoJumpButton(jumpOrigin)
-                        .padding(.bottom, 20 + (menuVisible ? 60 * controlScale : 0))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 20 + (menuVisible ? 60 * controlScale : 0))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                GlassPresentationLayer(isPresented: store.transitionLabel != nil && readerPanel == nil, anchor: .top, offset: -8) {
+                    if let label = store.transitionLabel {
+                        Text(label).miFont(13, .medium)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .glassEffect(.regular, in: .capsule)
+                    }
                 }
-                if let label = store.transitionLabel {
-                    Text(label).miFont(13, .medium)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .glassEffect(.regular, in: .capsule)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, store.controlsVisible ? 34 + 50 * controlScale : 38)
-                        .opacity(readerPanel == nil ? 1 : 0)
-                        .transition(.opacity)
-                        .allowsHitTesting(false)
-                        .task(id: label) {
-                            try? await Task.sleep(for: .seconds(1.2))
-                            guard !Task.isCancelled, store.transitionLabel == label else { return }
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                                store.transitionLabel = nil
-                            }
-                        }
+                .padding(.top, store.controlsVisible ? 34 + 50 * controlScale : 38)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .task(id: store.transitionLabel) {
+                    guard let label = store.transitionLabel else { return }
+                    try? await Task.sleep(for: .seconds(1.2))
+                    guard !Task.isCancelled, store.transitionLabel == label else { return }
+                    store.transitionLabel = nil
                 }
-                if let bookmarkNotice {
+                GlassPresentationLayer(isPresented: bookmarkNotice != nil, anchor: .top, offset: -8) {
                     Label("已添加书签", systemImage: "bookmark.fill")
                         .miFont(13, .medium)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .glassEffect(.regular, in: .capsule)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 38)
-                        .allowsHitTesting(false)
-                        .task(id: bookmarkNotice) {
-                            try? await Task.sleep(for: .seconds(1.4))
-                            guard !Task.isCancelled, self.bookmarkNotice == bookmarkNotice else { return }
-                            self.bookmarkNotice = nil
-                        }
                 }
-                if finished { endCard }
-                if let problem {
-                    VStack(spacing: 14) {
-                        Text(problem).frame(maxWidth: 350)
-                        HStack {
-                            Button("返回书库") { store.closeReader() }
-                            Button("重新定位") {
-                                store.closeReader()
-                                store.panel = .book(book.id)
-                                store.relink(failedVolume ?? volume)
-                            }
-                            Button("重试") {
-                                self.problem = nil
-                                if let target = failedVolume { cross(target, forward: target.id == next?.id) }
-                                else { retry += 1 }
-                            }.buttonStyle(.glassCapsuleProminent)
-                        }.buttonStyle(.glassCapsule)
-                    }.padding(20).glassEffect(.regular, in: .rect(cornerRadius: 20))
+                .padding(.top, 38)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .task(id: bookmarkNotice) {
+                    guard let bookmarkNotice else { return }
+                    try? await Task.sleep(for: .seconds(1.4))
+                    guard !Task.isCancelled, self.bookmarkNotice == bookmarkNotice else { return }
+                    self.bookmarkNotice = nil
                 }
+                GlassPresentationLayer(isPresented: finished) { endCard }
+                GlassPresentationLayer(isPresented: problem != nil) {
+                    if let problem {
+                        VStack(spacing: 14) {
+                            Text(problem).frame(maxWidth: 350)
+                            HStack {
+                                Button("返回书库") { store.closeReader() }
+                                Button("重新定位") {
+                                    store.closeReader()
+                                    store.panel = .book(book.id)
+                                    store.relink(failedVolume ?? volume)
+                                }
+                                Button("重试") {
+                                    self.problem = nil
+                                    if let target = failedVolume { cross(target, forward: target.id == next?.id) }
+                                    else { retry += 1 }
+                                }.buttonStyle(.glassCapsuleProminent)
+                            }.buttonStyle(.glassCapsule)
+                        }.padding(20).glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    }
+                }
+            }
+            .clipped()
+            .background {
+                ReaderPinchInput(canClose: {
+                    gestures.threeFingerPinchToClose && store.active && store.reading == volume.id &&
+                        store.panel == nil && !store.busy && readerPanel == nil &&
+                        pageSeek == nil && thoughtPage == nil && pendingAI == nil && !scrollHold
+                }, close: store.closeReader)
             }
             .onChange(of: geo.size, initial: true) {
                 isLandscape = geo.size.width > geo.size.height
@@ -263,7 +283,7 @@ struct ReaderView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(paper)
+        .background(background.color)
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(readerScheme)
         .onChange(of: style.enabled) { cancelTurn() }
@@ -319,6 +339,7 @@ struct ReaderView: View {
         .onDisappear { cancelTurn(); pageAI.cancel() }
         .onChange(of: readKey) {
             pendingAI = nil
+            controlsOpeningTap = nil
             pageAI.pageChanged(volume: volume.id, keep: Set(pages + nextAIPages))
         }
         .onChange(of: pageAI.revision) { syncAIImages() }
@@ -341,7 +362,8 @@ struct ReaderView: View {
             }
         }
         .onExitCommand {
-            if pageSeek != nil { finishSeek(commit: false) }
+            if thoughtPage != nil { closeThought() }
+            else if pageSeek != nil { finishSeek(commit: false) }
             else if readerPanel != nil { dismissPanel() }
             else if store.controlsVisible { toggleControls() }
             else { store.closeReader() }
@@ -421,17 +443,17 @@ struct ReaderView: View {
 
     // The reading area is the sheet. Only the artwork inside it pans or zooms.
     private func visibleSheet(_ indices: [Int], imageSize: CGSize, window: CGSize,
-                              translation: CGSize = .zero, scale: CGFloat = 1) -> some View {
+                              translation: CGSize = .zero, scale: CGFloat = 1, interactive: Bool = false) -> some View {
         let origin = ReaderZoom(viewport: window, image: imageSize, rightToLeft: book.rightToLeft).origin
-        return sheet(indices, size: imageSize)
+        return sheet(indices, size: imageSize, editorHeight: window.height * 0.5, interactive: interactive)
             .scaleEffect(scale)
             .offset(x: translation.width + origin.width, y: translation.height + origin.height)
             .frame(width: window.width, height: window.height)
             .background {
                 if coverBlur != .off, indices == [0], let artwork = visibleImages[0] {
-                    ReaderCoverBackdrop(artwork: artwork, tone: coverBlur)
+                    ReaderCoverBackdrop(artwork: artwork, tone: coverBlur, paper: style)
                 } else {
-                    paper
+                    paperBackground
                 }
             }
             .overlay(alignment: .bottom) {
@@ -450,9 +472,9 @@ struct ReaderView: View {
     private func paginated(_ size: CGSize) -> some View {
         let frame = bounds(for: size)
         return ZStack {
-            BookmarkPullFeedback(pull: bookmarkPull)
             if pages.allSatisfy({ visibleImages[$0] != nil }) {
-                let current = visibleSheet(pages, imageSize: frame, window: size, translation: pan, scale: zoom)
+                let current = visibleSheet(pages, imageSize: frame, window: size, translation: pan,
+                                           scale: zoom, interactive: turn == nil)
                 if let turn {
                     let target = group(at: turn.destination)
                     let spread = layoutMode == .spread && pages.count == 2 && target.count == 2
@@ -464,7 +486,6 @@ struct ReaderView: View {
                     }
                 } else {
                     current.animation(zoomMotion, value: fit)
-                        .modifier(BookmarkPullOffset(pull: bookmarkPull))
                 }
             } else { ProgressView() }
             PageInput(
@@ -499,11 +520,15 @@ struct ReaderView: View {
                 },
                 verticalTurning: verticalTurning,
                 swipe: { swipe($0, span: along(size), canPanAlongAxis: along(frame) > along(size) + 1) },
-                pullBookmark: { handleBookmarkPull($0, enabled: canPullBookmark(view: size, frame: frame)) }
+                pullBookmark: { gesture, origin in handleBookmarkPull(gesture, at: origin, view: size, frame: frame) },
+                releasesTapImmediately: { isControlsTap($0, in: size) }
             )
+            .allowsHitTesting(thoughtPage == nil)
+            .accessibilityHidden(thoughtPage != nil)
             .accessibilityElement().accessibilityLabel("\(book.info.title)，第 \(start + 1) 页，共 \(volume.count) 页")
             .accessibilityAction(named: "下一页") { step(1) }
             .accessibilityAction(named: "上一页") { step(-1) }
+            .accessibilityAction(named: "写想法") { openThought(at: Location(volume: volume.id, page: start)) }
         }.frame(width: size.width, height: size.height).clipped()
     }
 
@@ -520,18 +545,27 @@ struct ReaderView: View {
         return CGSize(width: height * ratio, height: height)
     }
 
-    private func sheet(_ indices: [Int], size: CGSize) -> some View {
-        HStack(spacing: 0) {
-            ForEach(book.rightToLeft ? Array(indices.reversed()) : indices, id: \.self) { page in
-                if let original = visibleImages[page] {
-                    let image = aiImages[AIPageLocation(volume: volume.id, page: page)] ?? original
-                    let ratios = indices.compactMap { visibleImages[$0] }.map { CGFloat($0.width) / CGFloat($0.height) }
-                    let width = size.width * CGFloat(original.width) / CGFloat(original.height) / max(0.01, ratios.reduce(0, +))
-                    let left = book.rightToLeft ? indices.last : indices.first
-                    let side = indices.count == 2 ? (page == left ? -1 : 1) : 0
-                    style.surface(Image(decorative: image, scale: 1), page: page, side: side,
+    private func sheetPages(_ indices: [Int], height: CGFloat) -> [(index: Int, width: CGFloat)] {
+        let ordered = book.rightToLeft ? Array(indices.reversed()) : indices
+        return ordered.compactMap { index in
+            guard let image = visibleImages[index] else { return nil }
+            return (index, height * CGFloat(image.width) / CGFloat(image.height))
+        }
+    }
+
+    private func sheet(_ indices: [Int], size: CGSize, editorHeight: CGFloat, interactive: Bool) -> some View {
+        let leaves = sheetPages(indices, height: size.height)
+        return HStack(spacing: 0) {
+            ForEach(leaves, id: \.index) { leaf in
+                if let original = visibleImages[leaf.index] {
+                    let location = Location(volume: volume.id, page: leaf.index)
+                    let image = aiImages[AIPageLocation(volume: volume.id, page: leaf.index)] ?? original
+                    let side = leaves.count == 2 ? (leaf.index == leaves.first?.index ? -1 : 1) : 0
+                    style.surface(Image(decorative: image, scale: 1), page: leaf.index, side: side,
                                   monochromeStrength: monochrome.adjustment)
-                        .frame(width: width, height: size.height)
+                        .frame(width: leaf.width, height: size.height)
+                        .modifier(PagePullMotion(pull: bookmarkPull, location: location, enabled: interactive))
+                        .modifier(thoughtMotion(at: location, height: min(size.height * 0.62, editorHeight), enabled: interactive))
                 }
             }
         }.frame(width: size.width, height: size.height).clipped()
@@ -563,8 +597,8 @@ struct ReaderView: View {
     private func drag(_ point: CGPoint, view: CGSize, frame: CGSize) {
         guard let anchor, !animating, !crossing, loadedKey == readKey else { return }
         let delta = CGSize(width: point.x - anchor.x, height: point.y - anchor.y)
-        if !panningDrag, bookmarkPull.distance != nil || ReaderBookmarkGesture.starts(delta),
-           handleBookmarkPull(.changed(distance: delta.height), enabled: canPullBookmark(view: view, frame: frame)) {
+        if !panningDrag, bookmarkPull.session != nil || ReaderBookmarkGesture.starts(delta),
+           handleBookmarkPull(.changed(distance: delta.height), at: anchor, view: view, frame: frame) {
             return
         }
         let movement = along(delta)
@@ -599,8 +633,8 @@ struct ReaderView: View {
         let span = along(view)
         let origin = along(CGSize(width: anchor.x, height: anchor.y)) - span / 2
         if panningDrag { return }
-        if bookmarkPull.distance != nil || ReaderBookmarkGesture.starts(delta),
-           handleBookmarkPull(.ended(distance: delta.height), enabled: canPullBookmark(view: view, frame: frame)) {
+        if bookmarkPull.session != nil || ReaderBookmarkGesture.starts(delta),
+           handleBookmarkPull(.ended(distance: delta.height), at: anchor, view: view, frame: frame) {
             return
         }
         if let turn, !animating, !turn.fromTrackpad {
@@ -610,7 +644,7 @@ struct ReaderView: View {
                   ReaderTurnGesture.starts(along: abs(movement), across: across(delta)) {
             step(movement < 0 ? direction : -direction)
         } else if hypot(delta.width, delta.height) < ReaderTurnGesture.activationDistance {
-            if zoom > 1 || abs(origin) < span * 0.16 { toggleControls() }
+            if isControlsTap(anchor, in: view) { openControls(at: point) }
             else { step((origin < 0 ? -1 : 1) * direction) }
         }
     }
@@ -723,7 +757,7 @@ struct ReaderView: View {
     }
 
     private func cancelTurn() {
-        bookmarkPull.distance = nil
+        bookmarkPull.session = nil
         crossingTask?.cancel()
         crossing = false
         generation += 1
@@ -906,6 +940,7 @@ struct ReaderView: View {
 
     private func handleKey(_ key: UInt16, size: CGSize) -> Bool {
         guard store.panel == nil else { return false }
+        guard thoughtPage == nil else { return false }
         if pageSeek != nil && key == 53 { finishSeek(commit: false); return true }
         if readerPanel != nil {
             if key == 53 { dismissPanel(); return true }
@@ -942,6 +977,7 @@ extension ReaderView {
     private var maximumZoom: CGFloat { book.mode == .scrolling ? 3 : 5 }
 
     private func show(_ panel: ReaderPanel?) {
+        controlsOpeningTap = nil
         store.input()
         readerPanel = panel
         if panel != nil { pageSeek = nil }
@@ -1027,29 +1063,40 @@ extension ReaderView {
         return ZStack(alignment: .top) {
             if menuVisible {
                 Color.clear.contentShape(Rectangle())
-                    .onTapGesture {
+                    .gesture(SpatialTapGesture().onEnded { tap in
                         guard pageSeek == nil else { return }
-                        if readerPanel != nil { show(nil) } else { toggleControls() }
-                    }
+                        if readerPanel != nil { show(nil) }
+                        else { closeControls(at: tap.location, in: size) }
+                    })
                     .accessibilityHidden(true)
             }
-            if let panel = readerPanel {
-                let side: Alignment = panel == .volumes ? .topLeading : .topTrailing
-                readerPanelBody(panel, maxHeight: panelHeight / panelScale)
-                    .readerTypography(layoutScale: panelScale)
-                    .scaleEffect(panelScale, anchor: panel == .volumes ? .topLeading : .topTrailing)
-                    .frame(width: width, alignment: side)
-                    .padding(.top, height + 32)
+            ZStack(alignment: .top) {
+                if let panel = readerPanel {
+                    let side: Alignment = panel == .volumes ? .topLeading : .topTrailing
+                    let anchor: UnitPoint = panel == .volumes ? .topLeading : .topTrailing
+                    readerPanelBody(panel, maxHeight: panelHeight / panelScale)
+                        .readerTypography(layoutScale: panelScale)
+                        .scaleEffect(panelScale, anchor: anchor)
+                        .id(panel)
+                        .transition(GlassPresentation.transition(anchor: anchor, offset: -8, reduceMotion: reduceMotion))
+                        .frame(width: width, alignment: side)
+                        .zIndex(1)
+                }
             }
+            .padding(.top, height + 32)
+            .allowsHitTesting(readerPanel != nil)
+            .animation(GlassPresentation.motion(opening: readerPanel != nil, reduceMotion: reduceMotion), value: readerPanel)
             VStack {
-                if menuVisible && (pageSeek == nil || pageSeek?.source == .slider) {
+                GlassPresentationLayer(isPresented: menuVisible && (pageSeek == nil || pageSeek?.source == .slider),
+                                       anchor: .top, offset: -8) {
                     toolbar(size)
                         .frame(width: width / controlScale, height: 52)
                         .glassEffect(.regular, in: .capsule)
                         .scaleEffect(controlScale, anchor: .top)
                 }
                 Spacer(minLength: 0)
-                if readerPanel == nil {
+                GlassPresentationLayer(isPresented: readerPanel == nil && (menuVisible || pageSeek?.showsProgress == true),
+                                       anchor: .bottom) {
                     controls.scaleEffect(controlScale, anchor: .bottom)
                 }
             }
@@ -1112,6 +1159,12 @@ extension ReaderView {
             ReaderButton(icon: marked ? "bookmark.fill" : "bookmark", title: marked ? "移除书签" : "添加书签", selected: marked) {
                 store.setBookmark(!marked, volume: volume.id, page: start)
             }
+            ReaderButton(icon: "square.and.pencil", title: "写想法") {
+                show(nil)
+                let page = book.mode == .scrolling ? volume.page : start
+                openThought(at: Location(volume: volume.id, page: page))
+            }
+            .disabled(!aiReady || aiDisplayLocked)
             ReaderButton(icon: readerPanel == .pages ? "square.grid.2x2.fill" : "square.grid.2x2",
                          title: "缩略图与书签", selected: readerPanel == .pages) {
                 show(readerPanel == .pages ? nil : .pages)
@@ -1144,7 +1197,7 @@ extension ReaderView {
                 if panel == .paper {
                     ReaderButton(icon: "chevron.backward", title: "返回阅读设置") { show(.options) }
                 }
-                Text(panel.rawValue).miFont(16, .semibold)
+                Text(LocalizedStringKey(panel.rawValue)).miFont(16, .semibold)
                 Spacer()
                 ReaderButton(icon: "xmark", title: "关闭面板") { show(nil) }
             }
@@ -1213,14 +1266,14 @@ extension ReaderView {
             Button { step(-order) } label: {
                 Image(systemName: vertical ? (order == direction ? "chevron.up" : "chevron.down") : "chevron.left")
                     .frame(width: 30, height: 30)
-            }.accessibilityLabel(order == 1 ? "上一页" : "下一页")
+            }.accessibilityLabel(LocalizedStringKey(order == 1 ? "上一页" : "下一页"))
             ReaderProgressSlider(volume: volume, page: start, target: pageSeek?.target, rightToLeft: book.rightToLeft,
                                  select: selectProgress, edit: editProgress)
             Text("\((pageSeek?.target ?? start) + 1) / \(volume.count)").miFont(13).monospacedDigit().fixedSize()
             Button { step(order) } label: {
                 Image(systemName: vertical ? (order == direction ? "chevron.down" : "chevron.up") : "chevron.right")
                     .frame(width: 30, height: 30)
-            }.accessibilityLabel(order == 1 ? "下一页" : "上一页")
+            }.accessibilityLabel(LocalizedStringKey(order == 1 ? "下一页" : "上一页"))
         }
         .font(.system(size: 15, weight: .medium))
         .buttonStyle(.plain).padding(.horizontal, 12).frame(maxWidth: 460, minHeight: 48)
@@ -1251,6 +1304,7 @@ extension ReaderView {
                             updatePosition()
                         }
                         .frame(width: size.width * displayedScrollZoom)
+                        .modifier(thoughtMotion(at: location, height: size.height * 0.5, enabled: true))
                         .overlay(alignment: .bottomTrailing) {
                             if showPageNumbers && visibleLocations.contains(location) { ReaderPageNumber(index: index) }
                         }
@@ -1262,7 +1316,7 @@ extension ReaderView {
                     .buttonStyle(.glassCapsuleProminent).padding(.vertical, 75)
             }.scrollTargetLayout()
         }
-        .scrollDisabled(menuVisible || scrollHold || pageSeek != nil)
+        .scrollDisabled(menuVisible || scrollHold || pageSeek != nil || thoughtPage != nil)
         .scrollPosition($scrollPosition, anchor: .top)
         .background {
             ScrollZoomFrames(scale: scrollZoom) { scale in
@@ -1276,12 +1330,22 @@ extension ReaderView {
             scrollOffset = offset
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+            scrollPullDistance(geometry)
         } action: { _, distance in
             guard scrollPhase == .interacting, scrollZoom == 1, pageInputEnabled else { return }
-            bookmarkPull.distance = distance > 0 ? distance : nil
+            if abs(distance) >= ReaderTurnGesture.activationDistance, bookmarkPull.session == nil {
+                let edgeVolume = distance > 0 ? book.volumes.first : book.volumes.last
+                if let edgeVolume {
+                    let location = Location(volume: edgeVolume.id, page: distance > 0 ? 0 : edgeVolume.count - 1)
+                    if visibleLocations.contains(location) {
+                        bookmarkPull.session = PagePullSession(location: location, distance: distance)
+                    }
+                }
+            }
+            bookmarkPull.session?.distance = distance
         }
-        .overlay { BookmarkPullFeedback(pull: bookmarkPull) }
+        .overlay { ScrollPullFeedback(pull: bookmarkPull) }
+        .accessibilityAction(named: "写想法") { openThought(at: Location(volume: volume.id, page: volume.page)) }
         .onAppear {
             scrollPosition.scrollTo(id: Location(volume: volume.id, page: volume.page), anchor: .top)
             scrollReady = true
@@ -1289,21 +1353,13 @@ extension ReaderView {
         .onChange(of: scrollTo) { updatePosition() }
         .onChange(of: readKey) { dequeue() }
         .onScrollPhaseChange { oldPhase, phase, context in
-            if oldPhase == .interacting && phase != .interacting && bookmarkPull.distance != nil {
-                let geometry = context.geometry
-                let distance = -(geometry.contentOffset.y + geometry.contentInsets.top)
-                finishBookmarkPull(commit: scrollZoom == 1 && ReaderBookmarkGesture.commits(distance))
+            if oldPhase == .interacting && phase != .interacting && bookmarkPull.session != nil {
+                finishPagePull(distance: scrollZoom == 1 && pageInputEnabled ? scrollPullDistance(context.geometry) : nil)
             }
             scrollPhase = phase
             store.input()
         }
-        .simultaneousGesture(TapGesture().onEnded { toggleControls() }, isEnabled: !gestures.doubleTapZoom)
-        .simultaneousGesture(SpatialTapGesture(count: 2).exclusively(before: TapGesture()).onEnded { result in
-            switch result {
-            case .first(let tap): toggleDoubleTapZoom(at: tap.location, in: size)
-            case .second: toggleControls()
-            }
-        }, isEnabled: gestures.doubleTapZoom)
+        .simultaneousGesture(SpatialTapGesture().onEnded { tap in openControls(at: tap.location) })
         .highPriorityGesture(scrollSeekGesture(size: size), isEnabled: gestures.holdDragEnabled && !menuVisible)
         .onChange(of: scrollHold) {
             if !scrollHold && pageSeek?.source == .scrolling {
@@ -1319,45 +1375,144 @@ extension ReaderView {
         }.onEnded { _ in scrollZoomStart = scrollZoom })
     }
 
+    private func isControlsTap(_ point: CGPoint, in size: CGSize) -> Bool {
+        let span = along(size)
+        let position = verticalTurning ? point.y : point.x
+        return zoom > 1 || abs(position - span / 2) < span * 0.16
+    }
+
+    private func openControls(at point: CGPoint) {
+        guard pageInputEnabled else { return }
+        toggleControls()
+        if gestures.doubleTapZoom {
+            controlsOpeningTap = ReaderTap(point: point, time: ProcessInfo.processInfo.systemUptime)
+        }
+    }
+
+    private func closeControls(at point: CGPoint, in size: CGSize) {
+        // The second click lands on the backdrop after the first click shows the toolbar.
+        let tap = ReaderTap(point: point, time: ProcessInfo.processInfo.systemUptime)
+        let shouldZoom = gestures.doubleTapZoom &&
+            controlsOpeningTap?.pairs(with: tap, within: NSEvent.doubleClickInterval) == true
+        toggleControls()
+        if shouldZoom { toggleDoubleTapZoom(at: point, in: size) }
+    }
+
     private func toggleControls() {
         guard pageSeek == nil, !scrollHold else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-            store.controlsVisible.toggle()
-        }
+        controlsOpeningTap = nil
+        if store.controlsVisible { readerPanel = nil }
+        store.controlsVisible.toggle()
         store.input()
     }
 
-    private func addBookmark() {
-        guard pageInputEnabled, aiReady, !animating, !crossing, turn == nil,
-              store.reading == volume.id, store.setBookmark(true, volume: volume.id, page: start) else { return }
+    private func addBookmark(at location: Location) {
+        guard pageInputEnabled, canAct(on: location),
+              store.setBookmark(true, volume: location.volume, page: location.page) else { return }
         store.input()
         bookmarkNotice = Date()
     }
 
-    private func canPullBookmark(view: CGSize, frame: CGSize) -> Bool {
-        pageInputEnabled && aiReady && !verticalTurning && !animating && !crossing &&
-            turn == nil && zoom == 1 && frame.height <= view.height + 1
+    private func openThought(at location: Location) {
+        guard thoughtPage == nil, canAct(on: location) else { return }
+        store.input()
+        thoughtDraft = store.shelf.pageThoughts?[location.volume]?[location.page] ?? ""
+        thoughtSaveFailed = false
+        thoughtPullBack = 0
+        closingThought = nil
+        store.controlsVisible = false
+        withAnimation(zoomMotion) { thoughtPage = location }
     }
 
-    private func handleBookmarkPull(_ gesture: PageInput.BookmarkPull, enabled: Bool) -> Bool {
+    @discardableResult
+    private func saveThoughtDraft() -> Bool {
+        guard let location = thoughtPage else { return true }
+        let previous = store.shelf.pageThoughts?[location.volume]?[location.page] ?? ""
+        let draft = thoughtDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : thoughtDraft
+        let saved = draft == previous || store.saveThought(draft, volume: location.volume, page: location.page)
+        thoughtSaveFailed = !saved
+        return saved
+    }
+
+    private func closeThought() {
+        guard let location = thoughtPage, saveThoughtDraft() else {
+            withAnimation(zoomMotion) { thoughtPullBack = 0 }
+            return
+        }
+        closingThought = location
+        withAnimation(zoomMotion) {
+            thoughtPage = nil
+            thoughtPullBack = 0
+        } completion: {
+            if closingThought == location { closingThought = nil }
+        }
+    }
+
+    private func pullBackThought(_ distance: CGFloat, ended: Bool) {
+        guard thoughtPage != nil else { return }
+        if !ended { thoughtPullBack = max(0, distance) }
+        else if ReaderBookmarkGesture.commits(distance) { closeThought() }
+        else { withAnimation(zoomMotion) { thoughtPullBack = 0 } }
+    }
+
+    private func thoughtMotion(at location: Location, height: CGFloat, enabled: Bool) -> some ViewModifier {
+        ThoughtPageMotion(pull: bookmarkPull, location: location, height: height, enabled: enabled,
+                          editing: thoughtPage == location, closing: closingThought == location,
+                          pullBackDistance: thoughtPullBack, text: $thoughtDraft, saveFailed: thoughtSaveFailed,
+                          pullBack: pullBackThought, close: closeThought, save: { saveThoughtDraft() })
+    }
+
+    private func canAct(on location: Location) -> Bool {
+        guard store.reading == volume.id, !animating, !crossing, turn == nil else { return false }
+        if book.mode == .scrolling { return visibleLocations.contains(location) }
+        return aiReady && location.volume == volume.id && pages.contains(location.page)
+    }
+
+    private func handleBookmarkPull(_ gesture: PageInput.BookmarkPull, at origin: CGPoint,
+                                    view: CGSize, frame: CGSize) -> Bool {
+        let enabled = pageInputEnabled && aiReady && !verticalTurning && !animating && !crossing &&
+            turn == nil && zoom == 1 && frame.height <= view.height + 1
         switch gesture {
         case let .changed(distance):
-            guard enabled else { return false }
-            bookmarkPull.distance = max(0, distance)
+            guard enabled, startPagePull(at: origin, view: view, frame: frame, distance: distance) else { return false }
+            bookmarkPull.session?.distance = distance
         case let .ended(distance):
-            guard enabled || bookmarkPull.distance != nil else { return false }
-            finishBookmarkPull(commit: enabled && ReaderBookmarkGesture.commits(distance))
+            guard bookmarkPull.session != nil || (enabled && startPagePull(at: origin, view: view, frame: frame,
+                                                                          distance: distance)) else { return false }
+            finishPagePull(distance: enabled ? distance : nil)
         case .cancelled:
-            finishBookmarkPull(commit: false)
+            finishPagePull(distance: nil)
         }
         return true
     }
 
-    private func finishBookmarkPull(commit: Bool) {
+    private func startPagePull(at origin: CGPoint, view: CGSize, frame: CGSize, distance: CGFloat) -> Bool {
+        if bookmarkPull.session != nil { return true }
+        let layout = ReaderZoom(viewport: view, image: frame, rightToLeft: book.rightToLeft)
+        let localX = origin.x - (view.width - frame.width) / 2 - layout.origin.width - pan.width
+        guard let page = ReaderBookmarkGesture.page(at: localX, in: sheetPages(pages, height: frame.height)) else { return false }
+        bookmarkPull.session = PagePullSession(location: Location(volume: volume.id, page: page), distance: distance)
+        return true
+    }
+
+    private func scrollPullDistance(_ geometry: ScrollGeometry) -> CGFloat {
+        let top = -geometry.contentInsets.top
+        let bottom = max(top, geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height)
+        return max(0, top - geometry.contentOffset.y) - max(0, geometry.contentOffset.y - bottom)
+    }
+
+    private func finishPagePull(distance: CGFloat?) {
+        let session = bookmarkPull.session
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) {
-            bookmarkPull.distance = nil
+            if let session, session.action == .thought, let distance,
+               ReaderBookmarkGesture.commits(distance * session.action.direction) {
+                openThought(at: session.location)
+            }
+            bookmarkPull.session = nil
         }
-        if commit { addBookmark() }
+        guard let session, session.action == .bookmark, let distance,
+              ReaderBookmarkGesture.commits(distance * session.action.direction) else { return }
+        addBookmark(at: session.location)
     }
 
     private func scrollSeekGesture(size: CGSize) -> some Gesture {
@@ -1395,34 +1550,215 @@ extension ReaderView {
             store.land(location.page)
         }
     }
-}
+    fileprivate struct PagePullSession {
+        let location: Location
+        let action: ReaderBookmarkGesture.Action
+        var distance: CGFloat
 
-@Observable private final class BookmarkPullState {
-    var distance: CGFloat?
-}
+        init(location: Location, distance: CGFloat) {
+            self.location = location
+            self.action = .init(distance: distance)
+            self.distance = distance
+        }
+    }
 
-private struct BookmarkPullOffset: ViewModifier {
-    let pull: BookmarkPullState
+    @Observable fileprivate final class BookmarkPullState {
+        fileprivate var session: PagePullSession?
+    }
 
-    func body(content: Content) -> some View {
-        content.offset(y: ReaderBookmarkGesture.offset(pull.distance ?? 0))
+    private struct PagePullMotion: ViewModifier {
+        let pull: BookmarkPullState
+        let location: Location
+        let enabled: Bool
+
+        func body(content: Content) -> some View {
+            let session = enabled && pull.session?.location == location && pull.session?.action == .bookmark ? pull.session : nil
+            let direction = session?.action.direction ?? 1
+            let offset = direction * ReaderBookmarkGesture.offset((session?.distance ?? 0) * direction)
+            content.offset(y: offset)
+                .background {
+                    if let session { PagePullFeedback(session: session) }
+                }
+                .clipped()
+        }
+    }
+
+    private struct ThoughtPageMotion: ViewModifier {
+        let pull: BookmarkPullState
+        let location: Location
+        let height: CGFloat
+        let enabled: Bool
+        let editing: Bool
+        let closing: Bool
+        let pullBackDistance: CGFloat
+        @Binding var text: String
+        let saveFailed: Bool
+        let pullBack: (CGFloat, Bool) -> Void
+        let close: () -> Void
+        let save: () -> Void
+
+        func body(content: Content) -> some View {
+            let session = pull.session
+            let preview = session?.location == location && session?.action == .thought
+            let reveal = editing ? max(0, height - pullBackDistance) :
+                preview ? min(height, max(0, -(session?.distance ?? 0))) : 0
+            content
+                .overlay {
+                    if enabled && editing {
+                        Color.clear.contentShape(Rectangle())
+                            .gesture(dismissDrag)
+                            .background { ThoughtDismissScroll(pullBack: pullBack) }
+                            .accessibilityHidden(true)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if enabled && (editing || preview || closing) {
+                        PageThoughtEditor(text: $text, editing: editing, closing: closing, saveFailed: saveFailed,
+                                          dismissDrag: dismissDrag, pullBack: pullBack, close: close, save: save)
+                            .frame(height: height)
+                            .offset(y: height)
+                            .allowsHitTesting(editing)
+                            .accessibilityHidden(!editing)
+                    }
+                }
+                .offset(y: enabled ? -reveal : 0)
+                .clipped()
+        }
+
+        private var dismissDrag: some Gesture {
+            DragGesture(coordinateSpace: .global)
+                .onChanged { pullBack($0.translation.height, false) }
+                .onEnded { pullBack($0.translation.height, true) }
+        }
+    }
+
+    private struct ScrollPullFeedback: View {
+        let pull: BookmarkPullState
+
+        var body: some View {
+            if let session = pull.session, session.action == .bookmark { PagePullFeedback(session: session) }
+        }
+    }
+
+    private struct PagePullFeedback: View {
+        let session: PagePullSession
+
+        var body: some View {
+            let distance = session.distance * session.action.direction
+            let ready = ReaderBookmarkGesture.commits(distance)
+            let title = ready ? "松手添加书签" : "下拉添加书签"
+            Label(LocalizedStringKey(title), systemImage: ready ? "bookmark.fill" : "bookmark")
+                .miFont(13, .medium)
+                .foregroundStyle(ready ? Color.boom : .secondary)
+                .frame(height: ReaderBookmarkGesture.pullDistance)
+                .opacity(min(1, max(0, distance / ReaderBookmarkGesture.pullDistance)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
-private struct BookmarkPullFeedback: View {
-    let pull: BookmarkPullState
+private struct PageThoughtEditor<DismissDrag: Gesture>: View {
+    @FocusState private var focused: Bool
+    @Binding var text: String
+    let editing: Bool
+    let closing: Bool
+    let saveFailed: Bool
+    let dismissDrag: DismissDrag
+    let pullBack: (CGFloat, Bool) -> Void
+    let close: () -> Void
+    let save: () -> Void
 
     var body: some View {
-        let distance = pull.distance ?? 0
-        let ready = ReaderBookmarkGesture.commits(distance)
-        Label(ready ? "松手添加书签" : "下拉添加书签", systemImage: ready ? "bookmark.fill" : "bookmark")
-            .miFont(13, .medium)
-            .foregroundStyle(ready ? Color.boom : .secondary)
-            .frame(height: ReaderBookmarkGesture.pullDistance)
-            .opacity(min(1, distance / ReaderBookmarkGesture.pullDistance))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(Color.secondary.opacity(0.45))
+                .frame(width: 30, height: 4)
+                .frame(maxWidth: .infinity, minHeight: 24)
+                .contentShape(Rectangle())
+                .gesture(dismissDrag)
+                .background { if editing { ThoughtDismissScroll(pullBack: pullBack) } }
+                .accessibilityHidden(true)
+            if editing || closing {
+                TextEditor(text: $text)
+                    .miFont(14)
+                    .focused($focused)
+                    .accessibilityLabel("写想法")
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
+                if saveFailed { Text("无法保存想法，请重试。").foregroundStyle(.red).padding(.bottom, 8) }
+            } else {
+                Color.clear
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: editing, initial: true) { focused = editing }
+        .task(id: text) {
+            guard editing else { return }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard !Task.isCancelled else { return }
+            save()
+        }
+        .onExitCommand(perform: close)
+        .accessibilityAction(named: Text("返回")) { close() }
+    }
+}
+
+private struct ThoughtDismissScroll: NSViewRepresentable {
+    let pullBack: (CGFloat, Bool) -> Void
+
+    func makeNSView(context: Context) -> ScrollTarget { ScrollTarget() }
+
+    func updateNSView(_ view: ScrollTarget, context: Context) { view.pullBack = pullBack }
+
+    final class ScrollTarget: NSView {
+        var pullBack: (CGFloat, Bool) -> Void = { _, _ in }
+        private var monitor: Any?
+        private var distance: CGFloat?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            distance = nil
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            guard let window, event.window === window, event.hasPreciseScrollingDeltas,
+                  event.momentumPhase.isEmpty else { return event }
+            let phase = event.phase
+            if phase == .began {
+                let point = convert(event.locationInWindow, from: nil)
+                guard visibleRect.contains(point), event.scrollingDeltaY >= abs(event.scrollingDeltaX) else { return event }
+                distance = 0
+            }
+            guard let distance else { return event }
+            if phase.contains(.cancelled) {
+                self.distance = nil
+                pullBack(0, true)
+            } else if phase.contains(.ended) {
+                self.distance = nil
+                pullBack(distance + event.scrollingDeltaY, true)
+            } else {
+                let next = distance + event.scrollingDeltaY
+                self.distance = next
+                pullBack(next, false)
+            }
+            return nil
+        }
     }
 }
 
@@ -1481,7 +1817,7 @@ private struct AsyncPage: View {
                     if coverBlur != .off, let artwork = self.image {
                         // Keep the scroll row's size while exposing the backdrop around the cover.
                         leaf.scaleEffect(0.94)
-                            .background { ReaderCoverBackdrop(artwork: artwork, tone: coverBlur) }
+                            .background { ReaderCoverBackdrop(artwork: artwork, tone: coverBlur, paper: style) }
                     } else {
                         leaf
                     }
@@ -1517,7 +1853,7 @@ private struct PagePicker: View {
     var body: some View {
         VStack {
             ReaderSegments(label: "目录", selection: $bookmarks,
-                           options: [(false, "全部页面"), (true, "书签 · \(volume.marks.count)")])
+                           options: [(false, "全部页面"), (true, AppText.format("书签 · \(volume.marks.count)"))])
                 .fixedSize(horizontal: false, vertical: true)
             ScrollViewReader { proxy in
                 ScrollView {
