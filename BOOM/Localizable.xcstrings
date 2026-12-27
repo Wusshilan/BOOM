@@ -5894,7 +5894,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note"
+            "value": "Notes"
           }
         },
         "ja": {
@@ -8204,6 +8204,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "本章還沒有書簽"
+          }
+        }
+      }
+    },
+    "本章还没有想法": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notes yet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモはまだありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 메모가 없습니다"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本章還沒有想法"
           }
         }
       }
@@ -10644,31 +10673,31 @@
         }
       }
     },
-    "缩略图与书签": {
+    "缩略图、书签与想法": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Thumbnails & Bookmarks"
+            "value": "Thumbnails, Bookmarks & Notes"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サムネイルとブックマーク"
+            "value": "サムネイル、ブックマーク、メモ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "축소판 및 책갈피"
+            "value": "축소판, 책갈피 및 메모"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "縮略圖與書簽"
+            "value": "縮略圖、書簽與想法"
           }
         }
       }
