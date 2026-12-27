@@ -21,6 +21,16 @@ private final class CatalogStub: URLProtocol {
         }
         let body: String
         switch url.host {
+        case "www.comics.org":
+            switch query {
+            case "Marvel Example":
+                body = #"{"next":null,"results":[{"id":42,"name":"Marvel Example","year_began":1963,"publisher":{"name":"Marvel"}}]}"#
+            case "Marvel Relaunch":
+                body = #"{"next":null,"results":[{"id":43,"name":"Marvel Relaunch","year_began":1963,"publisher":{"name":"Marvel"}},{"id":44,"name":"Marvel Relaunch","year_began":2014,"publisher":{"name":"Marvel"}}]}"#
+            case "Marvel Partial":
+                body = #"{"next":"https://www.comics.org/api/v2/series/?page=2","results":[{"id":45,"name":"Marvel Partial","publisher":{"name":"Marvel"}}]}"#
+            default: body = #"{"next":null,"results":[]}"#
+            }
         case "api.mangadex.org":
             if query == "A+B" { precondition(url.absoluteString.contains("A%2BB")) }
             body = query == "星图" ? """
@@ -110,19 +120,41 @@ struct BookMatchingTests {
         var matches = [BookMatch]()
         try await BookMatch.search("星图", session: session) { matches = $0 }
         precondition(matches.count == 3)
-        precondition(matches[0].info.firstPublication == "周刊少年 Jump" && matches[0].info.author == "Artist")
+        let match = matches.first { $0.id == "updates-10" }!
+        precondition(match.info.firstPublication == "周刊少年 Jump" && match.info.author == "Artist")
         var current = BookInfo(title: "自定义", author: "保留", publisher: "集英社", summary: "简介")
         precondition(ComicBrand.find(for: current)?.id == "shueisha")
-        matches[0].apply(to: &current, overwrite: false)
+        match.apply(to: &current, overwrite: false)
         precondition(current.author == "保留" && current.title == "自定义" && current.publisher == "集英社")
         precondition(ComicBrand.find(for: current)?.id == "weekly_shonen_jump")
-        matches[0].apply(to: &current, overwrite: true)
+        match.apply(to: &current, overwrite: true)
         precondition(current.author == "Artist" && current.summary == "简介")
 
         let refreshed = try await BookMatch.refresh(book, needsCover: true, session: session)
         precondition(refreshed?.info.title == "星图" && refreshed?.info.author == "Artist")
-        precondition(refreshed?.info.coverURL?.lastPathComponent == "photo.jpg" && refreshed?.cover != nil)
+        precondition(refreshed?.info.coverURL == nil && refreshed?.cover == nil)
         precondition(ComicBrand.find(for: refreshed!.info)?.id == "weekly_shonen_jump")
+        var chosen = book
+        chosen.info.coverURL = URL(string: "https://uploads.mangadex.org/covers/series/photo.jpg")
+        chosen.info.firstPublication = "手动确认的刊物"
+        let restored = try await BookMatch.refresh(chosen, needsCover: true, session: session)
+        precondition(restored?.cover != nil && restored?.info.coverURL == chosen.info.coverURL)
+        precondition(restored?.info.firstPublication == chosen.info.firstPublication)
+
+        let translation = Book(info: BookInfo(title: "漫威中文版", original: "Marvel Example", publisher: "东立"), volumes: [volume])
+        let translated = try await BookMatch.refresh(translation, needsCover: true, session: session)
+        precondition(translated?.info.title == "漫威中文版" && translated?.info.publisher == "东立")
+        precondition(translated?.info.publicationDisplayName == nil && translated?.cover == nil)
+        precondition(translated.flatMap { ComicBrand.find(for: $0.info)?.id } == "marvel")
+        precondition(BookInfo(firstPublication: "Marvel Comics").publicationDisplayName == nil)
+
+        for name in ["Marvel Relaunch", "Marvel Partial"] {
+            let unresolved = try await BookMatch.refresh(Book(info: BookInfo(title: name), volumes: []), needsCover: false, session: session)
+            precondition(unresolved == nil)
+        }
+        let conflicting = Book(info: BookInfo(title: "星图", author: "Different author"), volumes: [])
+        let conflict = try await BookMatch.refresh(conflicting, needsCover: false, session: session)
+        precondition(conflict == nil)
         precondition(ComicBrand.find("Jump+")?.id == "shonen_jump_plus")
         precondition(ComicBrand.find("快看漫畫")?.id == "kuaikan")
         for (name, id) in [("漫威", "marvel"), ("ＤＣ Ｃｏｍｉｃｓ", "dc"), ("Image Comics", "image_comics"),

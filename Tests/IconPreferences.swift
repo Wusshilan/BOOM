@@ -44,7 +44,12 @@ struct IconPreferencesTests {
         precondition(reopened.shelf.books[0].mode == .spread && Preferences.idleInterval == 300)
         var newBook = book
         Preferences.applyDefaults(to: &newBook, fileRTL: true)
-        precondition(newBook.mode == .single && newBook.rightToLeft)
+        precondition(newBook.mode == .single && newBook.pageDirection == nil && newBook.readingDirection == .rightToLeft)
+        for direction in PageDirection.allCases {
+            defaults.setVolatileDomain(["defaultDirection": direction.rawValue], forName: UserDefaults.argumentDomain)
+            Preferences.applyDefaults(to: &newBook, fileRTL: false)
+            precondition(newBook.readingDirection == direction)
+        }
         print("Icon and preference checks passed")
     }
 }

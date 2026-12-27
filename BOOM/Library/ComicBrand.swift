@@ -1,13 +1,28 @@
 import Foundation
 
+extension BookInfo {
+    var publicationDisplayName: String? {
+        guard let name = firstPublication?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, ComicBrand.findPublisher(name) == nil else { return nil }
+        return name
+    }
+}
+
 struct ComicBrand {
     let id: String
     let name: String
     let isPublisher: Bool
 
     static func find(for info: BookInfo) -> Self? {
-        info.firstPublication.flatMap { find($0) } ?? publishersByName[normalized(info.publisher)]
+        info.firstPublication.flatMap { findPublication($0) }
+            ?? info.originalPublisher.flatMap { findPublisher($0) }
+            ?? info.firstPublication.flatMap { findPublisher($0) }
+            ?? findPublisher(info.publisher)
     }
+
+    static func findPublisher(_ name: String) -> Self? { publishersByName[normalized(name)] }
+
+    static func findPublication(_ name: String) -> Self? { publicationsByName[normalized(name)] }
 
     static func find(_ name: String) -> Self? {
         let key = normalized(name)

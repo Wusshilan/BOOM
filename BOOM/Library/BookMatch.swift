@@ -6,6 +6,8 @@ struct BookMatch: Identifiable {
     let source: String
     var info: BookInfo
     var aliases: [String] = []
+    var catalogURL: URL?
+    var hasCompleteSearch = true
 
     static func suggestedTitle(for book: Book) -> String {
         let title = seriesTitle(book.info.title)
@@ -44,8 +46,11 @@ struct BookMatch: Identifiable {
             let value = info[keyPath: key]
             if !value.isEmpty && (overwrite || current[keyPath: key].isEmpty) { current[keyPath: key] = value }
         }
-        if let value = info.firstPublication, !value.isEmpty, overwrite || (current.firstPublication ?? "").isEmpty {
+        if let value = info.publicationDisplayName, overwrite || current.publicationDisplayName == nil {
             current.firstPublication = value
+        }
+        if let value = info.originalPublisher, overwrite || current.originalPublisher == nil {
+            current.originalPublisher = value
         }
     }
 
@@ -64,13 +69,15 @@ struct BookMatch: Identifiable {
     private func namesMatch(_ term: String) -> Bool { names.contains(Self.nameKey(term)) }
 
     private static func automaticMatches(_ results: [BookMatch], for book: Book, query: String) -> [BookMatch] {
-        var candidates = results.filter { $0.namesMatch(query) }
+        var candidates = results.filter { $0.namesMatch(query) && $0.hasCompleteSearch }
         let original = nameKey(book.info.original)
         if !original.isEmpty, original != nameKey(query) {
             candidates = candidates.filter { $0.names.contains(original) }
         }
         let author = nameKey(book.info.author)
-        if !author.isEmpty, candidates.contains(where: { nameKey($0.info.author) == author }) {
+        if !author.isEmpty {
+            let matchingAuthor = candidates.contains { nameKey($0.info.author) == author }
+            if !matchingAuthor, candidates.contains(where: { !$0.info.author.isEmpty }) { return [] }
             candidates = candidates.filter { $0.info.author.isEmpty || nameKey($0.info.author) == author }
         }
         guard Dictionary(grouping: candidates, by: \.source).values.allSatisfy({ $0.count == 1 }),
@@ -101,30 +108,36 @@ struct BookMatch: Identifiable {
         let title = suggestedTitle(for: book)
         let original = book.info.original.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        var matches = [BookMatch]()
-        try await search(title, session: session) { matches = $0 }
-        var candidates = automaticMatches(matches, for: book, query: title)
-        if candidates.isEmpty, !original.isEmpty, nameKey(original) != nameKey(title) {
-            try await search(original, session: session) { matches = $0 }
-            candidates = automaticMatches(matches, for: book, query: original)
+        let embedded = book.volumes.prefix(3).flatMap { [$0.info.original, $0.info.title] }
+        var queries = Set<String>()
+        var candidates = [BookMatch]()
+        for query in ([original, title] + embedded).map(seriesTitle) where !query.isEmpty {
+            guard queries.count < 3, queries.insert(nameKey(query)).inserted else { continue }
+            var matches = [BookMatch]()
+            try await search(query, session: session) { matches = $0 }
+            candidates = automaticMatches(matches, for: book, query: query)
+            if !candidates.isEmpty { break }
         }
         guard let best = candidates.first else { return nil }
         var info = book.info
-        if let matchedTitle = best.allTitles.first(where: { nameKey($0) == nameKey(title) }) { info.title = matchedTitle }
-        if let author = candidates.lazy.map(\.info.author).first(where: { !$0.isEmpty }) { info.author = author }
+        if let matchedTitle = best.allTitles.first(where: { nameKey($0) == nameKey(title) }),
+           nameKey(title) != nameKey(book.info.title) { info.title = matchedTitle }
+        if info.author.isEmpty, let author = candidates.lazy.map(\.info.author).first(where: { !$0.isEmpty }) { info.author = author }
         if info.original.isEmpty, let name = candidates.lazy.map(\.info.original).first(where: { !$0.isEmpty }) {
             info.original = name
         }
-        if let first = singlePublication(candidates.compactMap(\.info.firstPublication)) { info.firstPublication = first }
+        let publications = candidates.compactMap(\.info.publicationDisplayName)
+        if info.publicationDisplayName == nil, publications.count >= 2, let first = singlePublication(publications) {
+            info.firstPublication = first
+        }
+        let publishers = Set(candidates.compactMap(\.info.originalPublisher))
+        if info.originalPublisher == nil, publishers.count == 1 { info.originalPublisher = publishers.first }
 
-        if needsCover {
-            var tried = Set<URL>()
-            for url in candidates.compactMap(\.info.coverURL) where tried.insert(url).inserted {
-                try Task.checkCancellation()
-                guard let data = try? await fetch(url, session: session), isHighResolutionCover(data) else { continue }
-                info.coverURL = url
-                return Refresh(info: info, cover: data)
-            }
+        // A series result doesn't identify the edition or cover variant. Only restore a previously chosen URL.
+        if needsCover, let url = book.info.coverURL, url.scheme == "https",
+           let data = try? await fetch(url, session: session), isHighResolutionCover(data) {
+            try Task.checkCancellation()
+            return Refresh(info: info, cover: data)
         }
         try Task.checkCancellation()
         return Refresh(info: info, cover: nil)
@@ -144,8 +157,9 @@ struct BookMatch: Identifiable {
         let placeholders: Set<String> = ["", "unknown", "none", "n/a", "-", "不明", "未知"]
         let names = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !placeholders.contains(nameKey($0)) }
         guard let first = names.first else { return nil }
-        let keys = Set(names.map { ComicBrand.find($0)?.id ?? nameKey($0) })
-        return keys.count == 1 ? ComicBrand.find(first)?.name ?? first : nil
+        guard !names.contains(where: { ComicBrand.findPublisher($0) != nil }) else { return nil }
+        let keys = Set(names.map { ComicBrand.findPublication($0)?.id ?? nameKey($0) })
+        return keys.count == 1 ? ComicBrand.findPublication(first)?.name ?? first : nil
     }
 
     private static let session: URLSession = {
@@ -168,16 +182,15 @@ struct BookMatch: Identifiable {
     @MainActor
     static func search(_ query: String, session: URLSession = session,
                        update: ([BookMatch]) -> Void) async throws {
-        func rank(_ match: BookMatch) -> (Int, Int, Int, String) {
+        func rank(_ match: BookMatch) -> (Int, String, String) {
             let titleRank = match.namesMatch(query) ? 0 : match.names.contains(where: { $0.contains(nameKey(query)) }) ? 1 : 2
-            let sourceRank = match.info.firstPublication == nil ? 1 : 0
-            let authorRank = match.info.author.isEmpty ? 1 : 0
-            return (titleRank, sourceRank, authorRank, match.id)
+            return (titleRank, match.info.year, match.id)
         }
 
+        let sources = Catalog.allCases.filter { $0 != .gcd || query.range(of: #"[A-Za-z]{2}"#, options: .regularExpression) != nil }
         let failures = await withTaskGroup(of: Batch.self) { group in
             defer { group.cancelAll() }
-            for source in Catalog.allCases {
+            for source in sources {
                 group.addTask {
                     do { return .matches(source, try await source.search(query, session: session)) }
                     catch { return .failed }
@@ -189,13 +202,13 @@ struct BookMatch: Identifiable {
             }
             var results = [BookMatch]()
             var failures = 0
-            var pending = Catalog.allCases.count
+            var pending = sources.count
             while pending > 0, let batch = await group.next() {
                 guard !Task.isCancelled else { return 0 }
                 pending -= 1
                 switch batch {
                 case .deadline:
-                    return results.isEmpty ? Catalog.allCases.count : failures
+                    return results.isEmpty ? sources.count : failures
                 case .failed:
                     failures += 1
                     continue
@@ -219,7 +232,7 @@ struct BookMatch: Identifiable {
             return failures
         }
         try Task.checkCancellation()
-        if failures == Catalog.allCases.count {
+        if failures == sources.count {
             throw ReadingIssue("书目服务暂时不可用，请检查网络后重试。")
         }
     }
@@ -228,10 +241,13 @@ struct BookMatch: Identifiable {
         case updates = "MangaUpdates"
         case kitsu = "Kitsu"
         case manga = "MangaDex"
+        case gcd = "Grand Comics Database"
 
         func search(_ query: String, session: URLSession) async throws -> [BookMatch] {
             let decoder = JSONDecoder()
             switch self {
+            case .gcd:
+                return try await BookMatch.searchGCD(query, session: session)
             case .updates:
                 return try await BookMatch.searchMangaUpdates(query, session: session)
             case .manga:
@@ -253,6 +269,36 @@ struct BookMatch: Identifiable {
                 let data = try await BookMatch.fetch(request, session: session)
                 return try decoder.decode(Response.self, from: data).data.compactMap { $0.match(query) }
             }
+        }
+    }
+
+    private static func searchGCD(_ query: String, session: URLSession) async throws -> [BookMatch] {
+        struct Response: Decodable {
+            struct Series: Decodable {
+                struct Publisher: Decodable { let name: String }
+                let id: Int
+                let name: String
+                let year_began: Int?
+                let publisher: Publisher?
+            }
+            let next: String?
+            let results: [Series]
+        }
+        let url = try searchURL("https://www.comics.org/api/v2/series/", items: [
+            .init(name: "name", value: query), .init(name: "country", value: "us"),
+            .init(name: "page_size", value: "100")
+        ])
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data = try await fetch(request, session: session)
+        let response = try JSONDecoder().decode(Response.self, from: data)
+        return response.results.filter { nameKey($0.name) == nameKey(query) }.map { series in
+            let publisher = series.publisher.flatMap { ComicBrand.findPublisher($0.name)?.name }
+            let info = BookInfo(title: series.name, original: series.name, originalPublisher: publisher,
+                                year: series.year_began.map(String.init) ?? "")
+            return BookMatch(id: "gcd-\(series.id)", source: Catalog.gcd.rawValue, info: info,
+                             catalogURL: URL(string: "https://www.comics.org/series/\(series.id)/"),
+                             hasCompleteSearch: response.next == nil)
         }
     }
 
@@ -319,6 +365,7 @@ struct BookMatch: Identifiable {
         struct Author: Decodable { let name, type: String }
         struct Alias: Decodable { let title: String }
         struct Publication: Decodable { let publication_name: String }
+        struct Publisher: Decodable { let publisher_name, type: String }
         struct Genre: Decodable { let genre: String }
         let series_id: Int64
         let title: String
@@ -327,6 +374,7 @@ struct BookMatch: Identifiable {
         let authors: [Author]?
         let associated: [Alias]?
         let publications: [Publication]?
+        let publishers: [Publisher]?
         let genres: [Genre]?
     }
 
@@ -363,6 +411,9 @@ struct BookMatch: Identifiable {
         let authors = record.authors?.filter { $0.type == "Author" } ?? []
         result.info.author = (authors.isEmpty ? record.authors ?? [] : authors).map(\.name).joined(separator: "、")
         result.info.firstPublication = Self.singlePublication(record.publications?.map(\.publication_name) ?? [])
+        let originalPublishers = Set((record.publishers ?? []).filter { Self.nameKey($0.type) == "original" }
+            .compactMap { ComicBrand.findPublisher($0.publisher_name)?.name })
+        if originalPublishers.count == 1 { result.info.originalPublisher = originalPublishers.first }
         result.info.coverURL = Self.httpsImage(record.image?.url?.original, domain: "mangaupdates.com") ?? info.coverURL
         result.aliases = record.associated?.map(\.title) ?? []
         return result

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6f3">
+  <meta name="description" content="查看 BOOM! 漫画阅读器各版本的新增功能和修复。">
+  <title>更新日志 — BOOM!</title>
+  <link rel="icon" type="image/png" href="/assets/boom-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/navigation.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-header" data-header>
+    <div class="masthead shell">
+      <a class="brand" href="/" aria-label="BOOM! 首页">
+        <img src="/assets/boom-icon.png" width="38" height="38" alt="">
+        <span>BOOM!</span><span class="brand-platform">for macOS</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="打开主导航" aria-expanded="false" aria-controls="main-nav" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <nav class="main-nav" id="main-nav" aria-label="主导航">
+        <a href="/#features">功能</a>
+        <a href="/#tour">界面</a>
+        <a href="/#download">下载</a>
+        <a href="/changelog/" aria-current="page">更新日志</a>
+        <a href="/#faq">常见问题</a>
+      </nav>
+      <a class="button button-primary button-small header-cta" href="/#download">下载</a>
+    </div>
+  </header>
+
+  <main class="shell changelog" id="main">
+    <div class="changelog-heading">
+      <h1>更新日志</h1>
+      <a class="button button-secondary button-small" href="https://github.com/Wusshilan/BOOM/releases">GitHub 发布记录 <span aria-hidden="true">↗</span></a>
+    </div>
+
+    <article class="version" id="v0.1.8" aria-labelledby="version-018">
+      <div class="version-heading">
+        <div><h2 id="version-018">0.1.8</h2><a class="version-link" href="#v0.1.8" aria-label="0.1.8 的页面链接">#</a></div>
+        <a class="button button-primary button-small" href="https://github.com/Wusshilan/BOOM/releases/download/v0.1.8/BOOM-0.1.8-macOS-arm64.dmg">下载 0.1.8</a>
+      </div>
+      <div class="version-columns">
+        <section aria-labelledby="added-018">
+          <h3 id="added-018">新增</h3>
+          <ul>
+            <li><strong>自动翻页</strong>可设置 1–300 秒间隔，默认 10 秒。</li>
+            <li><strong>自动布局和纵向翻页</strong>宽窗口显示双页，窄窗口显示单页。可选择从上向下或从下向上翻页。</li>
+            <li><strong>页码和亮度</strong>可在阅读设置中显示正文页码、调节亮度，也可长按后上下拖动调光。</li>
+            <li><strong>撤销跳页和下拉书签</strong>跳页后可回到原页，横向翻页模式支持用触控板下拉添加书签。</li>
+            <li><strong>阅读器顶部导航</strong>点击书名打开书籍信息，点击卷号打开分卷目录。</li>
+            <li><strong>书目匹配</strong>加入 Grand Comics Database，结果显示年份和可用的来源链接。</li>
+            <li><strong>开始引导</strong>更新首页、书库和阅读器截图。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="fixed-018">
+          <h3 id="fixed-018">修复</h3>
+          <ul>
+            <li><strong>纸质书模拟</strong>黑白漫模式保留纸色和纹理。纸张设置即时生效，默认漫画纸呈暖米灰纸底、细密纸纹和炭黑墨色。</li>
+            <li><strong>翻页手势和卷页动画</strong>卷页更贴合拖动轨迹，减少平移画面时的误翻页。</li>
+            <li><strong>连续翻页</strong>优先显示当前页，并在相邻页就绪后及时处理后续翻页。</li>
+            <li><strong>自动匹配</strong>区分首发刊物／平台和出版社品牌，过滤作者冲突的候选，保留已有作者和已选封面。</li>
+          </ul>
+        </section>
+      </div>
+    </article>
+
+    <article class="version" id="v0.1.7" aria-labelledby="version-017">
+      <div class="version-heading">
+        <div><h2 id="version-017">0.1.7</h2><a class="version-link" href="#v0.1.7" aria-label="0.1.7 的页面链接">#</a></div>
+        <a class="button button-secondary button-small" href="https://github.com/Wusshilan/BOOM/releases/tag/v0.1.7">发布详情</a>
+      </div>
+      <div class="version-columns">
+        <section aria-labelledby="added-017">
+          <h3 id="added-017">新增</h3>
+          <ul>
+            <li>更新默认应用图标，加入可从「帮助」菜单重新打开的开始引导。</li>
+            <li>首页最多显示三部阅读建议，书库搜索支持拼音全拼和首字母。</li>
+            <li>阅读器支持封面模糊背景，阅读历史按日期和作品合并。</li>
+            <li>作品资料显示首发来源或出版社标识，「关于」加入官网和支持信息。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="fixed-017">
+          <h3 id="fixed-017">修复</h3>
+          <ul>
+            <li>修复空白搜索词误显示结果、最近入库漏列已读作品和重新定位文件时写错卷册的问题。</li>
+          </ul>
+        </section>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-bottom shell"><a href="/">BOOM! 首页</a><a href="#top">返回顶部 ↑</a></div>
+  </footer>
+</body>
+</html>

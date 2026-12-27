@@ -9,11 +9,11 @@ struct BookTitle: View {
     var weight: Font.Weight = .regular
 
     var body: some View {
-        let source = info.firstPublication?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let source = info.publicationDisplayName ?? ""
         let brand = ComicBrand.find(for: info)
         Group {
             if brand != nil || !source.isEmpty {
-                let field = brand?.isPublisher == true ? "出版社" : "首发来源"
+                let field = brand?.isPublisher == true ? "品牌" : "首发刊物／平台"
                 let name = brand?.name ?? source
                 HStack(spacing: 6) {
                     title

@@ -1,10 +1,46 @@
-// swiftc -parse-as-library BOOM/Reader/{ReaderZoom,ReaderGestures,PageInput}.swift Tests/ReaderInteraction.swift -o /tmp/boom-reader-test && /tmp/boom-reader-test
+// swiftc -parse-as-library BOOM/Library/Models.swift BOOM/Reader/{ReaderZoom,ReaderGestures,PageInput}.swift Tests/ReaderInteraction.swift -o /tmp/boom-reader-test && /tmp/boom-reader-test
 import AppKit
 
 @main
 struct ReaderInteractionTests {
     @MainActor static func main() async throws {
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        var book = Book(info: BookInfo(title: "Test"), volumes: [], rightToLeft: true)
+        let legacy = try decoder.decode(Book.self, from: encoder.encode(book))
+        precondition(legacy.pageDirection == nil && legacy.readingDirection == .rightToLeft)
+        for (direction, vertical, forward): (PageDirection, Bool, Int) in [
+            (.leftToRight, false, 1), (.rightToLeft, false, -1),
+            (.topToBottom, true, 1), (.bottomToTop, true, -1)
+        ] {
+            book.readingDirection = direction
+            let restored = try decoder.decode(Book.self, from: encoder.encode(book))
+            precondition(restored.readingDirection == direction)
+            precondition(direction.isVertical == vertical && direction.forward == forward)
+            precondition(restored.rightToLeft == (direction != .leftToRight))
+        }
+
         let windowSize = CGSize(width: 800, height: 600)
+        let drag = ReaderCurlGeometry.travel(progress: 0.4, span: 1000, crossSpan: 600,
+                                             spread: false, corner: 1, crossTravel: 70)
+        precondition(drag == CGSize(width: 400, height: -70))
+        let reverse = ReaderCurlGeometry.travel(progress: 0.3, span: 1000, crossSpan: 600,
+                                                spread: true, corner: 1, crossTravel: -45)
+        precondition(reverse == CGSize(width: 300, height: 45))
+        for spread in [false, true] {
+            let end = ReaderCurlGeometry.travel(progress: 1, span: 1000, crossSpan: 600,
+                                                spread: spread, corner: 1, crossTravel: 70)
+            precondition(end.height == 0 && end.width == (spread ? 1000 : 2000))
+        }
+        precondition(ReaderHoldDragAxis.resolve(x: 5, y: 3) == nil)
+        precondition(ReaderHoldDragAxis.resolve(x: 30, y: 28) == nil)
+        precondition(ReaderHoldDragAxis.resolve(x: -30, y: 10) == .progress)
+        precondition(ReaderHoldDragAxis.resolve(x: 8, y: -30) == .brightness)
+        precondition(ReaderHoldDragAxis.resolve(x: -8, y: 30) == .brightness)
+        precondition(ReaderBrightness.adjusted(from: 0.6, movement: -70, height: 600) > 0.6)
+        precondition(ReaderBrightness.adjusted(from: 0.6, movement: 70, height: 600) < 0.6)
+        precondition(ReaderBrightness.adjusted(from: 0.6, movement: -900, height: 600) == 1)
+        precondition(ReaderBrightness.adjusted(from: 0.6, movement: 900, height: 600) == ReaderBrightness.range.lowerBound)
         let focus = CGPoint(x: 600, y: 180)
         for rtl in [true, false] {
             let layout = ReaderZoom(viewport: windowSize, image: CGSize(width: 1200, height: 900), rightToLeft: rtl)
@@ -72,6 +108,116 @@ struct ReaderInteractionTests {
         view.scrollWheel(with: wheel)
         view.smartMagnify(with: mouse(.leftMouseDown, 640))
         precondition(events == ["down", "drag", "up", "wheel", "double"])
-        print("Reader zoom, menu lock, long press and normal drag passed.")
+
+        var distances = [CGFloat]()
+        var releases = [CGFloat]()
+        var cancellations = 0
+        view.events?.swipe = { gesture in
+            switch gesture {
+            case let .changed(distance): distances.append(distance)
+            case let .ended(distance, _): releases.append(distance)
+            case .cancelled: cancellations += 1
+            }
+            return true
+        }
+        var timestamp = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000_000)
+        func trackpad(_ phase: CGScrollPhase? = nil, x: Int32 = 0, y: Int32 = 0,
+                      momentum: CGMomentumScrollPhase = .none) -> NSEvent {
+            let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                wheel1: y, wheel2: x, wheel3: 0)!
+            timestamp += 16_000_000
+            event.timestamp = timestamp
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase?.rawValue ?? 0))
+            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(momentum.rawValue))
+            return NSEvent(cgEvent: event)!
+        }
+        events.removeAll()
+        view.scrollWheel(with: trackpad(.began, x: -8))
+        precondition(distances == [-8] && events.isEmpty)
+        view.scrollWheel(with: trackpad(.changed, x: -24))
+        view.scrollWheel(with: trackpad(.changed, x: 5))
+        view.scrollWheel(with: trackpad(.ended))
+        view.scrollWheel(with: trackpad(x: -70, momentum: .begin))
+        precondition(distances == [-8, -32, -27] && releases.count == 1 && events.isEmpty)
+        view.scrollWheel(with: trackpad(.began, x: 12))
+        view.scrollWheel(with: trackpad(.cancelled))
+        precondition(distances.last == 12 && cancellations == 1 && releases.count == 1)
+        view.scrollWheel(with: trackpad(.began, y: 10))
+        view.scrollWheel(with: trackpad(.changed, x: 70))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(distances.count == 4 && releases.count == 1 && events == ["wheel", "wheel"])
+        precondition(releases == [-27])
+
+        view.scrollWheel(with: trackpad(.began, x: -6))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(distances.last == -6 && releases.last == -6)
+        precondition(ReaderTurnGesture.commits(distance: -releases.last!))
+
+        view.scrollWheel(with: trackpad(.began, x: -8))
+        view.scrollWheel(with: trackpad(.ended, x: 7))
+        precondition(releases.last == -1 && !ReaderTurnGesture.commits(distance: 1))
+        precondition(!ReaderTurnGesture.commits(distance: -6))
+
+        view.scrollWheel(with: trackpad(.began, x: 7))
+        view.scrollWheel(with: trackpad(x: 24, momentum: .begin))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(releases == [-27, -6, -1, 7])
+
+        // A following swipe can complete before its target page is ready to animate.
+        view.events?.swipe = { gesture in
+            if case let .ended(distance, _) = gesture { releases.append(distance); return true }
+            return false
+        }
+        view.scrollWheel(with: trackpad(.began, x: 6))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(releases.last == 6 && releases.count == 5)
+
+        var bookmarkPulls = 0
+        var bookmarkDistances = [CGFloat]()
+        var bookmarkCancellations = 0
+        view.events?.pullBookmark = { pull in
+            switch pull {
+            case let .changed(distance): bookmarkDistances.append(distance)
+            case let .ended(distance):
+                if ReaderBookmarkGesture.commits(distance) { bookmarkPulls += 1 }
+            case .cancelled: bookmarkCancellations += 1
+            }
+            return true
+        }
+        view.scrollWheel(with: trackpad(.began, y: 22))
+        view.scrollWheel(with: trackpad(.changed, y: 30))
+        precondition(bookmarkDistances == [22, 52] && bookmarkPulls == 0)
+        view.scrollWheel(with: trackpad(.ended))
+        view.scrollWheel(with: trackpad(y: 80, momentum: .begin))
+        precondition(bookmarkPulls == 1 && releases.count == 5)
+
+        for (distance, phase): (Int32, CGScrollPhase) in [(47, .ended), (-70, .ended), (70, .cancelled)] {
+            view.scrollWheel(with: trackpad(.began, y: distance))
+            view.scrollWheel(with: trackpad(phase))
+        }
+        precondition(bookmarkPulls == 1 && bookmarkCancellations == 1)
+        view.scrollWheel(with: trackpad(.began, y: 70))
+        view.scrollWheel(with: trackpad(.changed, y: -65))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(Array(bookmarkDistances.suffix(2)) == [70, 5] && bookmarkPulls == 1)
+        precondition(!ReaderBookmarkGesture.starts(CGSize(width: 60, height: 50)))
+        precondition(ReaderBookmarkGesture.offset(30) == 30 && ReaderBookmarkGesture.offset(-5) == 0)
+
+        view.events?.verticalTurning = true
+        view.events?.swipe = { gesture in
+            if case let .ended(distance, _) = gesture { releases.append(distance) }
+            return true
+        }
+        for distance: Int32 in [-30, 30] {
+            view.scrollWheel(with: trackpad(.began, y: distance))
+            view.scrollWheel(with: trackpad(.changed, y: distance))
+            view.scrollWheel(with: trackpad(.ended))
+            view.scrollWheel(with: trackpad(y: distance, momentum: .begin))
+        }
+        view.scrollWheel(with: trackpad(.began, x: 10))
+        view.scrollWheel(with: trackpad(.changed, y: 60))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(Array(releases.suffix(2)) == [-60, 60] && releases.count == 7 && bookmarkPulls == 1)
+        print("Reader interaction and four reading directions passed.")
     }
 }

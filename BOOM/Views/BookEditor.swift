@@ -61,8 +61,7 @@ struct BookEditor: View {
                     TextField("书名", text: $book.info.title)
                     TextField("原名或别名", text: $book.info.original)
                     TextField("作者", text: $book.info.author)
-                    TextField("出版社", text: $book.info.publisher)
-                    TextField("首发平台或刊物", text: Binding(
+                    TextField("首发刊物／平台", text: Binding(
                         get: { book.info.firstPublication ?? "" },
                         set: { book.info.firstPublication = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
                     ))
@@ -146,7 +145,7 @@ struct BookEditor: View {
                 if !info.original.isEmpty, info.original != info.title {
                     Text(info.original).lineLimit(1).miFont(11)
                 }
-                Text([info.author, info.firstPublication ?? ""]
+                Text([info.author, info.publicationDisplayName ?? "", info.year]
                     .filter { !$0.isEmpty }.joined(separator: " · "))
                     .miFont(11).foregroundStyle(.secondary).lineLimit(2)
                 HStack {
@@ -159,12 +158,19 @@ struct BookEditor: View {
                         Button("仅书名") { book.info.title = info.title }
                         if !info.original.isEmpty { Button("仅原名") { book.info.original = info.original } }
                         if !info.author.isEmpty { Button("仅作者") { book.info.author = info.author } }
-                        if let publication = info.firstPublication, !publication.isEmpty {
-                            Button("仅首发来源") { book.info.firstPublication = publication }
+                        if let publication = info.publicationDisplayName {
+                            Button("仅首发刊物／平台") { book.info.firstPublication = publication }
+                        }
+                        if let publisher = info.originalPublisher, let brand = ComicBrand.findPublisher(publisher) {
+                            Button("仅品牌（\(brand.name)）") { book.info.originalPublisher = publisher }
                         }
                         if let cover { Button("仅封面") { useCover = cover; useLocal = false } }
                     }.fixedSize()
-                    Text(match.source).miFont(10).foregroundStyle(.secondary)
+                    if let url = match.catalogURL {
+                        Link(match.source, destination: url).miFont(10)
+                    } else {
+                        Text(match.source).miFont(10).foregroundStyle(.secondary)
+                    }
                 }
             }
         }

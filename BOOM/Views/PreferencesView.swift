@@ -335,9 +335,14 @@ struct NewComicPreferences: View {
             ReaderSegments(label: "阅读模式", selection: $mode,
                            options: DisplayMode.allCases.map { ($0, $0.title) }, compact: size == .small).fixedSize()
         }
-        segments("翻页方向", $direction, ReadingDirection.allCases)
+        Picker("默认阅读方向", selection: $direction) {
+            ForEach(ReadingDirection.allCases, id: \.self) { option in
+                Text(option.rawValue).tag(option)
+            }
+        }
+        .pickerStyle(.menu)
         switchRow("双页时单独显示封面", isOn: $separateCover)
-        Text("「自动」优先使用文件中的翻页方向。每部漫画的读法都可以在阅读时单独调整。")
+        Text("默认方向用于新导入的漫画。「自动」沿用文件中的方向。已入库的漫画可在阅读器里单独调整。")
             .miFont(size == .small ? 11 : 12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

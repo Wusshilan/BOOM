@@ -125,6 +125,17 @@ final class Library {
         save { $0.books[i] = book }
     }
 
+    @discardableResult func setBookmark(_ marked: Bool, volume: UUID, page: Int) -> Bool {
+        guard let location = shelf.locate(volume) else { return false }
+        let item = shelf.books[location.book].volumes[location.volume]
+        guard (0..<item.count).contains(page) else { return false }
+        guard item.marks.contains(page) != marked else { return true }
+        return save { data in
+            if marked { data.books[location.book].volumes[location.volume].marks.insert(page) }
+            else { data.books[location.book].volumes[location.volume].marks.remove(page) }
+        }
+    }
+
     func cover(_ id: UUID) -> URL { directory.appending(path: id.uuidString + ".jpg") }
 
     func refreshBookMetadata() {

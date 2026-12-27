@@ -304,7 +304,7 @@ private struct BookCell: View {
 
     var body: some View {
         let info = book.info
-        let source = info.firstPublication ?? ""
+        let source = info.publicationDisplayName ?? ""
         let subtitle = !query.text.isEmpty && query.matches(source) ? source : info.author
         let layout = list ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
         layout {

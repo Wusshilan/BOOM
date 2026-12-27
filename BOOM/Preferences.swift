@@ -33,6 +33,7 @@ enum StartPage: String, CaseIterable {
 
 enum ReadingDirection: String, CaseIterable {
     case automatic = "自动", left = "从左向右", right = "从右向左"
+    case down = "从上向下", up = "从下向上"
 }
 
 enum Preferences {
@@ -55,6 +56,8 @@ enum Preferences {
         let defaults = UserDefaults.standard
         book.mode = defaults.string(forKey: "defaultMode").flatMap(DisplayMode.init(rawValue:)) ?? .single
         let direction = defaults.string(forKey: "defaultDirection").flatMap(ReadingDirection.init(rawValue:)) ?? .automatic
-        book.rightToLeft = direction == .automatic ? fileRTL : direction == .right
+        book.rightToLeft = fileRTL
+        book.pageDirection = nil
+        if let selected = PageDirection(rawValue: direction.rawValue) { book.readingDirection = selected }
     }
 }

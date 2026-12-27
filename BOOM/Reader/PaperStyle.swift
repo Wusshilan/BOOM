@@ -45,18 +45,28 @@ struct PaperStyle: DynamicProperty {
 
     // The paginated reader scales the finished sheet. Continuous mode resizes
     // the image itself, so only that mode needs a matching texture scale.
-    @ViewBuilder func surface(_ image: Image, page: Int, side: Int = 0, textureScale: CGFloat = 1) -> some View {
-        let leaf = image.resizable().scaledToFit()
+    @ViewBuilder func surface(_ image: Image, page: Int, side: Int = 0, textureScale: CGFloat = 1,
+                              monochromeStrength: Double? = nil) -> some View {
+        let artwork = image.resizable().scaledToFit()
+            .modifier(MangaMonochromeEffect(strength: monochromeStrength))
         if !enabled {
-            leaf
-        } else if side == 0 {
-            leaf.colorEffect(ShaderLibrary.flatPaper(.float(Float(page)),
-                             finish(scale: textureScale), texture.fibers))
+            artwork
+        } else if monochromeStrength != nil {
+            // Rasterize the black-and-white artwork before printing it on tinted stock.
+            printSurface(artwork.drawingGroup(colorMode: .nonLinear), page: page, side: side, scale: textureScale)
+        } else {
+            printSurface(artwork, page: page, side: side, scale: textureScale)
+        }
+    }
+
+    @ViewBuilder private func printSurface(_ artwork: some View, page: Int, side: Int, scale: CGFloat) -> some View {
+        if side == 0 {
+            artwork.colorEffect(ShaderLibrary.flatPaper(.float(Float(page)), finish(scale: scale), texture.fibers))
                 .clipped()
         } else {
-            leaf.layerEffect(ShaderLibrary.boundPaper(.boundingRect, .float(Float(page)),
-                             finish(), texture.fibers, .float(Float(side)), .float(spine), .float(bend)),
-                             maxSampleOffset: CGSize(width: 4, height: 0))
+            artwork.layerEffect(ShaderLibrary.boundPaper(.boundingRect, .float(Float(page)),
+                                finish(scale: scale), texture.fibers, .float(Float(side)), .float(spine), .float(bend)),
+                                maxSampleOffset: CGSize(width: 4, height: 0))
                 .clipped()
         }
     }
@@ -70,6 +80,8 @@ struct PaperOptions: View {
         VStack(alignment: .leading, spacing: 15) {
             Toggle("纸质书模拟", isOn: style.$enabled)
                 .toggleStyle(.switch).miFont(15, .semibold)
+            Text("纸色和纹理会即时应用到正文。")
+                .miFont(11).foregroundStyle(.secondary)
             Divider()
             VStack(alignment: .leading, spacing: 13) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {

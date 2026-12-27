@@ -15,6 +15,21 @@ struct PageInput: NSViewRepresentable {
     var beginSeeking: (CGPoint) -> Bool
     var seek: (CGPoint) -> Void
     var endSeeking: (CGPoint) -> Void
+    var verticalTurning = false
+    var swipe: ((Swipe) -> Bool)? = nil
+    var pullBookmark: ((BookmarkPull) -> Bool)? = nil
+
+    enum BookmarkPull {
+        case changed(distance: CGFloat)
+        case ended(distance: CGFloat)
+        case cancelled
+    }
+
+    enum Swipe {
+        case changed(distance: CGFloat)
+        case ended(distance: CGFloat, speed: CGFloat)
+        case cancelled
+    }
 
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
@@ -36,6 +51,12 @@ struct PageInput: NSViewRepresentable {
         var didTurn = false
         var lastScroll = -1.0
         var inContact = false
+        private var swipeDistance = CGSize.zero
+        private var swipeSpeed: CGFloat = 0
+        private var swipeClaimed = false
+        private var bookmarkClaimed = false
+        private var crossAxisScroll = false
+        private var verticalTurning: Bool { events?.verticalTurning == true }
         private var pressOrigin = CGPoint.zero
         private var secondTap = false
         private var seeking = false
@@ -55,6 +76,7 @@ struct PageInput: NSViewRepresentable {
 
         private func begin(_ p: CGPoint, _ time: Double) {
             guard events?.canInteract() == true else { return }
+            cancelSwipe()
             window?.makeFirstResponder(self)
             hold?.cancel()
             secondTap = false
@@ -98,7 +120,8 @@ struct PageInput: NSViewRepresentable {
             }
             if travel >= 5 { moved = true }
             if time > timestamp {
-                speed = (p.x - previous.x) / (time - timestamp)
+                let movement = verticalTurning ? p.y - previous.y : p.x - previous.x
+                speed = movement / (time - timestamp)
                 timestamp = time
                 previous = p
             }
@@ -116,7 +139,8 @@ struct PageInput: NSViewRepresentable {
                 return
             }
             guard events?.canInteract() == true else { return }
-            if events?.doubleTapEnabled == true && !moved && hypot(p.x - pressOrigin.x, p.y - pressOrigin.y) < 7 {
+            if events?.doubleTapEnabled == true && !moved &&
+                hypot(p.x - pressOrigin.x, p.y - pressOrigin.y) < ReaderTurnGesture.activationDistance {
                 if secondTap {
                     events?.cancel()
                     events?.doubleTap(p)
@@ -149,7 +173,15 @@ struct PageInput: NSViewRepresentable {
             clearPendingTap()
             inContact = false
             seeking = false
+            cancelSwipe()
             if wasActive { events?.cancel() }
+        }
+
+        private func cancelSwipe() {
+            if swipeClaimed { _ = events?.swipe?(.cancelled) }
+            swipeClaimed = false
+            if bookmarkClaimed { _ = events?.pullBookmark?(.cancelled) }
+            bookmarkClaimed = false
         }
 
         private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
@@ -181,19 +213,84 @@ struct PageInput: NSViewRepresentable {
         }
 
         override func scrollWheel(with event: NSEvent) {
-            guard !inContact, events?.canInteract() == true else { return }
+            guard !inContact, events?.canInteract() == true else { cancelSwipe(); return }
             if pendingTap != nil { abortContact() }
             let x = event.scrollingDeltaX
             let y = event.scrollingDeltaY
-            if event.phase == .began || event.timestamp - lastScroll > 0.22 {
+            let along = verticalTurning ? y : x
+            let across = verticalTurning ? x : y
+            let phase = event.phase
+            let elapsed = event.timestamp - lastScroll
+            if phase == .began || (phase.isEmpty && event.momentumPhase.isEmpty && elapsed > 0.22) {
+                cancelSwipe()
                 wheel = 0
                 didTurn = false
+                swipeDistance = .zero
+                swipeSpeed = 0
+                crossAxisScroll = false
             }
+            if phase.contains(.cancelled) {
+                cancelSwipe()
+                swipeDistance = .zero
+                return
+            }
+            if phase.contains(.ended) || event.momentumPhase == .began {
+                if phase.contains(.ended) {
+                    swipeDistance.width += along
+                    swipeDistance.height += across
+                }
+                let distance = swipeDistance.width
+                if bookmarkClaimed {
+                    _ = events?.pullBookmark?(.ended(distance: swipeDistance.height))
+                    bookmarkClaimed = false
+                } else if swipeClaimed {
+                    _ = events?.swipe?(.ended(distance: distance, speed: elapsed > 0.10 ? 0 : swipeSpeed))
+                    swipeClaimed = false
+                } else if !didTurn && !crossAxisScroll &&
+                            ReaderTurnGesture.starts(along: abs(distance), across: swipeDistance.height) {
+                    didTurn = events?.swipe?(.ended(distance: distance, speed: 0)) == true
+                }
+                swipeDistance = .zero
+                if phase.contains(.ended) { return }
+            }
+            if !event.momentumPhase.isEmpty && didTurn { return }
             lastScroll = event.timestamp
-            if event.momentumPhase.isEmpty && abs(x) > abs(y) {
-                wheel += x
+            if event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty,
+               phase == .began || phase == .changed {
+                swipeDistance.width += along
+                swipeDistance.height += across
+                if elapsed > 0 && elapsed < 0.10 {
+                    swipeSpeed = swipeSpeed * 0.45 + (along / elapsed) * 0.55
+                }
+                let distance = abs(swipeDistance.width)
+                let crossDistance = abs(swipeDistance.height)
+                if !swipeClaimed && crossDistance > 6 && crossDistance > distance { crossAxisScroll = true }
+                if swipeClaimed || (!didTurn && !crossAxisScroll &&
+                                    ReaderTurnGesture.starts(along: distance, across: crossDistance)) {
+                    if events?.swipe?(.changed(distance: swipeDistance.width)) == true {
+                        swipeClaimed = true
+                        didTurn = true
+                        return
+                    }
+                    if swipeClaimed { cancelSwipe(); return }
+                }
+                if crossAxisScroll {
+                    if !verticalTurning, bookmarkClaimed || (!didTurn && ReaderBookmarkGesture.starts(swipeDistance)),
+                       events?.pullBookmark?(.changed(distance: swipeDistance.height)) == true {
+                        bookmarkClaimed = true
+                        didTurn = true
+                        return
+                    }
+                    if bookmarkClaimed { cancelSwipe(); return }
+                    events?.panOrTurn(CGSize(width: x, height: y), false)
+                    return
+                }
+            }
+            if event.momentumPhase.isEmpty && abs(along) > abs(across) {
+                wheel += along
                 if !didTurn && abs(wheel) > 46 {
-                    events?.panOrTurn(CGSize(width: x, height: y), true)
+                    let delta = verticalTurning ? CGSize(width: x, height: wheel) : CGSize(width: wheel, height: y)
+                    events?.panOrTurn(delta, true)
                     didTurn = true
                     return
                 }

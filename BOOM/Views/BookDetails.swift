@@ -106,8 +106,7 @@ struct BookDetails: View {
                 Text(book.info.title).miFont(18, .semibold)
                 if book.info.original != book.info.title { detail("原名", book.info.original) }
                 detail("作者", book.info.author)
-                detail("首发来源", book.info.firstPublication ?? "")
-                detail("出版社", book.info.publisher)
+                detail("首发刊物／平台", book.info.publicationDisplayName ?? "")
                 detail("本地收藏", collection)
                 detail("阅读数据", activity)
                 detail("分组", book.groups.sorted().joined(separator: "、"))
@@ -265,7 +264,8 @@ struct BookDetails: View {
     private func split() {
         let moved = book.volumes.filter { selection.contains($0.id) }
         guard moved.count < book.volumes.count, let first = moved.first, let index = store.shelf.books.firstIndex(where: { $0.id == book.id }) else { return }
-        var newBook = Book(info: first.info, volumes: moved, groups: book.groups, mode: book.mode, rightToLeft: book.rightToLeft, unit: book.unit)
+        var newBook = Book(info: first.info, volumes: moved, groups: book.groups, mode: book.mode,
+                           rightToLeft: book.rightToLeft, pageDirection: book.pageDirection, unit: book.unit)
         if newBook.info.title.isEmpty { newBook.info.title = first.name }
         store.save {
             $0.books[index].volumes.removeAll { selection.contains($0.id) }

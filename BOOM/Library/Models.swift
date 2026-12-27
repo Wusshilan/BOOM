@@ -12,11 +12,27 @@ struct CloudFile: Codable, Hashable, Sendable {
 }
 
 enum DisplayMode: String, Codable, CaseIterable {
+    case automatic = "自动"
     case single = "单页"
     case spread = "双页"
     case scrolling = "连续竖滚"
 
     var title: String { self == .scrolling ? "竖排" : rawValue }
+
+    func resolved(isLandscape: Bool) -> DisplayMode {
+        guard self == .automatic else { return self }
+        return isLandscape ? .spread : .single
+    }
+}
+
+enum PageDirection: String, Codable, CaseIterable {
+    case leftToRight = "从左向右"
+    case rightToLeft = "从右向左"
+    case topToBottom = "从上向下"
+    case bottomToTop = "从下向上"
+
+    var isVertical: Bool { self == .topToBottom || self == .bottomToTop }
+    var forward: Int { self == .rightToLeft || self == .bottomToTop ? -1 : 1 }
 }
 
 struct BookInfo: Codable, Equatable {
@@ -25,11 +41,13 @@ struct BookInfo: Codable, Equatable {
     var author = ""
     // Preserve the embedded publisher separately from the first publication.
     var publisher = ""
+    var originalPublisher: String?
     var serialization: String?
     var firstPublication: String?
     var year = ""
     var summary = ""
     var coverURL: URL?
+
 }
 
 struct Volume: Codable, Identifiable, Equatable {
@@ -72,7 +90,16 @@ struct Book: Identifiable, Codable, Equatable {
     var added = Date()
     var mode = DisplayMode.single
     var rightToLeft = false
+    var pageDirection: PageDirection?
     var unit = "卷"
+
+    var readingDirection: PageDirection {
+        get { pageDirection ?? (rightToLeft ? .rightToLeft : .leftToRight) }
+        set {
+            pageDirection = newValue
+            if !newValue.isVertical { rightToLeft = newValue == .rightToLeft }
+        }
+    }
 
     var last: Volume? {
         volumes.filter { $0.lastRead != nil }.max { ($0.lastRead ?? .distantPast) < ($1.lastRead ?? .distantPast) }

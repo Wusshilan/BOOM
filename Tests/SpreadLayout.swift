@@ -4,6 +4,17 @@ import Foundation
 @main
 struct SpreadLayoutTests {
     static func main() {
+        let volume = Volume(url: URL(fileURLWithPath: "/test.cbz"), count: 8)
+        let wide = DisplayMode.automatic.resolved(isLandscape: true)
+        let tall = DisplayMode.automatic.resolved(isLandscape: false)
+        precondition(volume.pages(at: 0, mode: wide) == [0])
+        precondition(volume.pages(at: 4, mode: wide) == [3, 4])
+        precondition(volume.pages(at: 4, mode: tall) == [4])
+        precondition(volume.pages(at: 4, mode: wide, landscape: [4]) == [4])
+        for mode in DisplayMode.allCases where mode != .automatic {
+            precondition(mode.resolved(isLandscape: true) == mode)
+            precondition(mode.resolved(isLandscape: false) == mode)
+        }
         var checks = 0
         for size in 1...10 {
             var volume = Volume(url: URL(fileURLWithPath: "/example"), count: size)
