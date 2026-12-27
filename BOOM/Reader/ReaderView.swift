@@ -182,7 +182,7 @@ struct ReaderView: View {
         return "\(readKey)-\(autoTurnInterval)"
     }
 
-    var body: some View {
+    private var readerSurface: some View {
         GeometryReader { geo in
             ZStack {
                 paperBackground.ignoresSafeArea()
@@ -286,6 +286,10 @@ struct ReaderView: View {
                 resetZoom()
             }
         }
+    }
+
+    private var configuredReader: some View {
+        readerSurface
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background.color)
         .ignoresSafeArea(.container, edges: .top)
@@ -316,10 +320,19 @@ struct ReaderView: View {
             displayedScrollZoom = 1
             if book.mode != .scrolling { scrollReady = false; visibleLocations.removeAll() }
         }
+    }
+
+    private var observedReader: some View {
+        configuredReader
         .onChange(of: store.controlsVisible) { if !store.controlsVisible { readerPanel = nil } }
-        .onChange(of: store.panel?.id) { if store.panel != nil { readerPanel = nil } }
-        .onChange(of: readyThought) {
-            if let readyThought { openThought(at: readyThought) }
+        .onChange(of: store.panel?.id) {
+            if store.panel != nil {
+                readerPanel = nil
+                pendingThought = nil
+            }
+        }
+        .onChange(of: readyThought) { _, location in
+            if let location { openThought(at: location) }
         }
         .onChange(of: problem) { if problem != nil { pendingThought = nil } }
         .onAppear { isFullScreen = NSApp.mainWindow?.styleMask.contains(.fullScreen) ?? false }
@@ -327,6 +340,7 @@ struct ReaderView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in isFullScreen = false }
         .onChange(of: book.readingDirection) { cancelTurn(); resetZoom() }
         .onChange(of: volume.id) {
+            pendingThought = nil
             jumpOrigin = nil
             resetZoom()
             finished = false
@@ -345,6 +359,10 @@ struct ReaderView: View {
             }
         }
         .onDisappear { cancelTurn(); pageAI.cancel() }
+    }
+
+    var body: some View {
+        observedReader
         .onChange(of: readKey) {
             pendingAI = nil
             controlsOpeningTap = nil
@@ -1445,7 +1463,7 @@ extension ReaderView {
     }
 
     private func openThoughtFromPicker(at page: Int) {
-        guard (0..<volume.count).contains(page) else { return }
+        guard store.reading == volume.id, problem == nil, (0..<volume.count).contains(page) else { return }
         let location = Location(volume: volume.id, page: page)
         show(nil)
         if pages.contains(page), canAct(on: location) {
