@@ -3,169 +3,310 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f2e8">
-  <meta name="description" content="BOOM! 是 macOS 本地漫画阅读器。扫码传书、按卷整理、像翻纸书一样阅读，还能给每页漫画写下想法。">
-  <title>BOOM! 0.2.1 — macOS 本地漫画阅读器</title>
+  <meta name="theme-color" content="#f7f6f3">
+  <meta name="description" content="BOOM! 是一款本地漫画阅读器。整理自己的漫画书库，像翻纸书一样读漫画。">
+  <title>BOOM! — 本地漫画阅读器</title>
   <link rel="icon" type="image/png" href="assets/boom-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <script src="navigation.js" defer></script>
+  <script src="releases.js" defer></script>
   <script src="tour.js" defer></script>
+  <script src="navigation.js" defer></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-mac" viewBox="0 0 48 40"><rect x="6.5" y="5.5" width="35" height="25" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.65"/><path d="M2 33.5h44m-27 0 1 1h8l1-1" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><circle cx="11.5" cy="10.5" r="1.35" fill="#ff786d"/><circle cx="15.4" cy="10.5" r="1.35" fill="#ffc552"/><circle cx="19.3" cy="10.5" r="1.35" fill="#83e77c"/></symbol>
+    <symbol id="icon-windows" viewBox="0 0 48 40"><path fill="#7bbaff" d="M9 6h14v13H9zm16 0h14v13H25zM9 21h14v13H9zm16 0h14v13H25z"/></symbol>
+    <symbol id="icon-android" viewBox="0 0 48 40"><path fill="#b2e990" d="M12 15.8 8.3 9.6a1 1 0 0 1 1.7-1l3.8 6.3a23.7 23.7 0 0 1 20.4 0L38 8.6a1 1 0 0 1 1.7 1L36 15.8a19.2 19.2 0 0 1 8 15.4H4a19.2 19.2 0 0 1 8-15.4Z"/><circle cx="15" cy="23" r="1.8" fill="#191919"/><circle cx="33" cy="23" r="1.8" fill="#191919"/></symbol>
+    <symbol id="icon-shelf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="5" height="14" rx="1"/><rect x="8" y="5" width="5" height="14" rx="1"/><path d="m15 6 4-1 3 13-4 1z"/></symbol>
+    <symbol id="icon-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 10-10m2-7 1.4 3.6L21 8l-3.6 1.4L16 13l-1.4-3.6L11 8l3.6-1.4ZM6 3v5M3.5 5.5h5m11 10v5m-2.5-2.5h5"/></symbol>
+    <symbol id="icon-reader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v14M3 4c4 0 6.8 1 9 3 2.2-2 5-3 9-3v14c-4 0-6.8.7-9 2.5C9.8 18.7 7 18 3 18z"/></symbol>
+    <symbol id="icon-progress" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 1 1 8 7m-8-3v-4h4m4-5v4l3 2"/></symbol>
+    <symbol id="icon-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 15v-4m5 4V5m5 10v-7"/></symbol>
+    <symbol id="icon-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10m-7-7 7 7m-7-7v7h7M8 14h8m-8 3h8"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="icon-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4z"/></symbol>
+    <symbol id="icon-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17a4 4 0 1 1 .8-7.9 5.7 5.7 0 0 1 11 .7 3.6 3.6 0 1 1 .6 7.2H6z"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.2-2 .9-2-.8-2.1 3.6L5 10.5v2.3l-1.7 1.6 2.1 3.7 2.2-.6 1.9.9.5 2.2h4l.6-2.3 2-.9 2.1.7 2.1-3.7-1.7-1.5v-2.4l1.7-1.6-2.1-3.6-2.2.6-2-.9L14 3z"/></symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15A9 9 0 0 1 9 4a8.5 8.5 0 1 0 11 11z"/></symbol>
+    <symbol id="icon-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6.5 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6.5 13h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 16h6"/></symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+
   <header class="site-header" data-header>
     <div class="masthead shell">
-      <a class="brand" href="#top" aria-label="BOOM! 首页"><img src="assets/boom-icon.png" width="38" height="38" alt=""><span>BOOM!</span></a>
-      <button class="nav-toggle" type="button" aria-label="打开主导航" aria-expanded="false" aria-controls="main-nav" hidden>菜单</button>
+      <a class="brand" href="#top" aria-label="BOOM! 首页">
+        <img src="assets/boom-icon.png" width="38" height="38" alt="">
+        <span>BOOM!</span><span class="brand-platform">for macOS</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="打开主导航" aria-expanded="false" aria-controls="main-nav" hidden>
+        <svg aria-hidden="true"><use href="#icon-menu"/></svg>
+      </button>
       <nav class="main-nav" id="main-nav" aria-label="主导航">
-        <a href="#tour">界面导览</a><a href="#features">功能</a><a href="changelog/">更新日志</a><a href="https://github.com/Wusshilan/BOOM">GitHub ↗</a>
+        <a href="#features">功能</a>
+        <a href="#tour">界面</a>
+        <a href="#download">下载</a>
+        <a href="/changelog/">更新日志</a>
+        <a href="#faq">常见问题</a>
       </nav>
       <a class="button button-primary button-small header-cta" href="#download">下载</a>
     </div>
   </header>
+
   <main id="main">
-    <section class="hero shell" aria-labelledby="hero-title">
-      <div class="hero-copy" id="download">
-        <a class="edition" href="changelog/#v0.2.1">BOOM! 0.2.1 <span aria-hidden="true">↗</span></a>
-        <h1 id="hero-title">挑一部漫画，<br><em>翻开就读。</em></h1>
-        <p>在 Mac 上整理你的漫画书库。用手机扫码传书，拖动页角翻页，给喜欢的那一格写下想法。</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.1/BOOM-0.2.1-macOS-arm64.dmg">下载 macOS 版 <span aria-hidden="true">↓</span></a>
-          <a class="button button-secondary" href="#install">安装说明 <span aria-hidden="true">↘</span></a>
-        </div>
-        <p class="system">macOS 26 或更新版本 · Apple 芯片 · DMG</p>
-      </div>
-      <section class="poster-wall" id="tour" aria-label="漫画海报墙与界面导览" data-tour>
-        <div class="poster-stage">
-          <div class="poster-scroll" tabindex="0" role="region" aria-label="36 张漫画封面，拖动海报墙横向浏览">
-            <div class="poster-covers">
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/one-piece-volume-1-0/product/139" draggable="false" data-cover><img src="assets/posters/one-piece-1.jpg" width="300" height="450" alt="One Piece, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dragon-ball-volume-1-0/product/104" draggable="false" data-cover><img src="assets/posters/dragon-ball-1.jpg" width="300" height="450" alt="Dragon Ball, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-1-0/product/6419" draggable="false" data-cover><img src="assets/posters/chainsaw-man-1.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 1" decoding="async" draggable="false"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-1-0/product/5547" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-1.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-1-0/product/6116" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-1.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/naruto-volume-1-0/product/91" draggable="false" data-cover><img src="assets/posters/naruto-1.jpg" width="300" height="450" alt="Naruto, Vol. 1" decoding="async" draggable="false"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/bleach-volume-1-0/product/7136" draggable="false" data-cover><img src="assets/posters/bleach-1.jpg" width="320" height="400" alt="Bleach 20th Anniversary Edition, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/my-hero-academia-volume-1-0/product/3767" draggable="false" data-cover><img src="assets/posters/my-hero-academia-1.jpg" width="300" height="450" alt="My Hero Academia, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/spy-x-family-volume-1-0/product/6302" draggable="false" data-cover><img src="assets/posters/spy-x-family-1.jpg" width="320" height="480" alt="Spy x Family, Vol. 1" decoding="async" draggable="false"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dandadan-volume-1-0/product/7222" draggable="false" data-cover><img src="assets/posters/dandadan-1.jpg" width="320" height="480" alt="Dandadan, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/haikyu-volume-1-0/product/4823" draggable="false" data-cover><img src="assets/posters/haikyu-1.jpg" width="300" height="450" alt="Haikyu!!, Vol. 1" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/one-piece-volume-2-0/product/350" draggable="false" data-cover><img src="assets/posters/one-piece-2.jpg" width="300" height="450" alt="One Piece, Vol. 2" decoding="async" draggable="false"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dragon-ball-volume-2-0/product/105" draggable="false" data-cover><img src="assets/posters/dragon-ball-2.jpg" width="300" height="450" alt="Dragon Ball, Vol. 2" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-2-0/product/6495" draggable="false" data-cover><img src="assets/posters/chainsaw-man-2.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 2" decoding="async" draggable="false"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-2-0/product/5615" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-2.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-2-0/product/6163" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-2.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/bleach-volume-2-0/product/168" draggable="false" data-cover><img src="assets/posters/bleach-2.jpg" width="300" height="450" alt="Bleach, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/my-hero-academia-volume-2-0/product/3768" draggable="false" data-cover><img src="assets/posters/my-hero-academia-2.jpg" width="300" height="450" alt="My Hero Academia, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/spy-x-family-volume-2-0/product/6396" draggable="false" data-cover><img src="assets/posters/spy-x-family-2.jpg" width="320" height="480" alt="Spy x Family, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dandadan-volume-2-0/product/7307" draggable="false" data-cover><img src="assets/posters/dandadan-2.jpg" width="320" height="480" alt="Dandadan, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/haikyu-volume-2-0/product/4870" draggable="false" data-cover><img src="assets/posters/haikyu-2.jpg" width="320" height="480" alt="Haikyu!!, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-3-0/product/6567" draggable="false" data-cover><img src="assets/posters/chainsaw-man-3.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-3-0/product/6227" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-3.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/naruto-volume-3-0/product/93" draggable="false" data-cover><img src="assets/posters/naruto-3.jpg" width="300" height="450" alt="Naruto, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/spy-x-family-volume-3-0/product/6498" draggable="false" data-cover><img src="assets/posters/spy-x-family-3.jpg" width="320" height="480" alt="Spy x Family, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/haikyu-volume-3-0/product/4894" draggable="false" data-cover><img src="assets/posters/haikyu-3.jpg" width="320" height="480" alt="Haikyu!!, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dragon-ball-volume-4-0/product/107" draggable="false" data-cover><img src="assets/posters/dragon-ball-4.jpg" width="300" height="450" alt="Dragon Ball, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-4-0/product/5774" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-4.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/bleach-volume-4-0/product/170" draggable="false" data-cover><img src="assets/posters/bleach-4.jpg" width="300" height="450" alt="Bleach, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dandadan-volume-4-0/product/7501" draggable="false" data-cover><img src="assets/posters/dandadan-4.jpg" width="320" height="480" alt="Dandadan, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/one-piece-volume-5-0/product/349" draggable="false" data-cover><img src="assets/posters/one-piece-5.jpg" width="300" height="450" alt="One Piece, Vol. 5" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/my-hero-academia-volume-5-0/product/4858" draggable="false" data-cover><img src="assets/posters/my-hero-academia-5.jpg" width="320" height="480" alt="My Hero Academia, Vol. 5" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-6-0/product/6758" draggable="false" data-cover><img src="assets/posters/chainsaw-man-6.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 6" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
-              <div class="poster-column">
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/naruto-volume-6-0/product/313" draggable="false" data-cover><img src="assets/posters/naruto-6.jpg" width="300" height="450" alt="Naruto, Vol. 6" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-8-0/product/6570" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-8.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 8" decoding="async" draggable="false" loading="lazy"></a>
-                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-9-0/product/6087" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-9.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 9" decoding="async" draggable="false" loading="lazy"></a>
-              </div>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy shell">
+        <p class="release-note"><span class="pulse" aria-hidden="true"></span>本地漫画阅读器 · macOS 首发</p>
+        <h1 id="hero-title">本地漫画，<br>整理好就<span class="mark">开读</span>。</h1>
+        <p class="hero-description">把文件或文件夹拖进 BOOM!，同一部漫画的卷册归到一起。按自己的习惯翻页，下次直接从上次的位置读。想找下一部时，封面书架、分组和搜索都在一个窗口里。</p>
+        <ul class="download-panel" id="download" aria-label="安装包与项目链接">
+          <li class="package package-mac" data-platform="macos">
+            <div class="package-info">
+              <svg class="platform-icon" aria-hidden="true"><use href="#icon-mac"/></svg>
+              <div><h3>macOS</h3><p data-status>安装包待发布</p></div>
             </div>
-          </div>
-          <div class="poster-browse" hidden>
-            <button type="button" data-browse="-1" aria-label="向左浏览海报">←</button>
-            <button type="button" data-browse="1" aria-label="向右浏览海报">→</button>
-          </div>
+            <span class="package-badge" data-badge>首发</span>
+            <a class="package-link" data-download hidden aria-label="下载 macOS 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
+          </li>
+          <li class="package package-windows" data-platform="windows">
+            <div class="package-info">
+              <svg class="platform-icon" aria-hidden="true"><use href="#icon-windows"/></svg>
+              <div><h3>Windows</h3><p data-status>已规划</p></div>
+            </div>
+            <a class="package-link" data-download hidden aria-label="下载 Windows 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
+          </li>
+          <li class="package package-android" data-platform="android">
+            <div class="package-info">
+              <svg class="platform-icon" aria-hidden="true"><use href="#icon-android"/></svg>
+              <div><h3>Android <span>APK</span></h3><p data-status>已规划</p></div>
+            </div>
+            <a class="package-link" data-download hidden aria-label="下载 Android APK 安装包"><svg aria-hidden="true"><use href="#icon-download"/></svg></a>
+          </li>
+          <li class="download-repository">
+            <a href="https://github.com/Wusshilan/BOOM">
+              <svg class="github-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.81.06 1.23.82 1.23.82.72 1.23 1.88.87 2.34.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.58.82-2.14-.08-.2-.35-1.02.08-2.13 0 0 .67-.21 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.11.16 1.93.08 2.13.51.56.82 1.27.82 2.14 0 3.08-1.88 3.75-3.67 3.95.29.25.55.74.55 1.49v2.2c0 .21.14.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+              查看 GitHub <span aria-hidden="true">↗</span>
+            </a>
+          </li>
+        </ul>
+        <p class="hero-meta">CBZ / CBR · PDF · EPUB · 散图文件夹</p>
+      </div>
+      <figure class="hero-visual shell">
+        <div class="hero-window">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><small>BOOM! — 首页</small></div>
+          <img src="assets/shots/home.jpg" width="1920" height="1307" alt="BOOM! macOS 首页，展示继续阅读、最近入库和阅读统计" fetchpriority="high" decoding="async">
         </div>
-        <div class="tour-tabs" aria-label="选择功能界面">
-          <a id="tab-shelf" href="#shot-shelf">书库</a>
-          <a id="tab-reader" href="#shot-reader">阅读器</a>
-          <a id="tab-home" href="#shot-home">首页</a>
-        </div>
-        <div class="poster-panels">
-          <section id="shot-shelf" class="poster-panel">
-            <h2>把一整套漫画收进书库。</h2><p>同一部作品的卷册放在一起，手机扫码也能把漫画传到 Mac。</p>
-            <a class="shot-preview" href="assets/shots/shelf.jpg" data-preview aria-label="查看书库界面"><img src="assets/shots/shelf.jpg" width="1920" height="1307" alt="" decoding="async"><span>查看书库界面 ↗</span></a>
-          </section>
-          <section id="shot-reader" class="poster-panel">
-            <h2>翻到想看的那一页。</h2><p>按习惯切换双页或竖滚，跳到某一页，再写下当时的想法。</p>
-            <a class="shot-preview" href="assets/shots/reader.jpg" data-preview aria-label="查看阅读器界面"><img src="assets/shots/reader.jpg" width="1920" height="1307" alt="" decoding="async"><span>查看阅读器界面 ↗</span></a>
-          </section>
-          <section id="shot-home" class="poster-panel">
-            <h2>从上次读到的位置继续。</h2><p>找回正在读的卷册，看看最近入库的作品和自己的阅读记录。</p>
-            <a class="shot-preview" href="assets/shots/home.jpg" data-preview aria-label="查看首页界面"><img src="assets/shots/home.jpg" width="1920" height="1307" alt="" decoding="async"><span>查看首页界面 ↗</span></a>
-          </section>
-        </div>
-        <dialog class="preview" aria-label="预览">
-          <form method="dialog"><button class="button button-secondary button-small" autofocus>关闭预览</button></form>
-          <img alt="">
-          <a class="cover-source" hidden>在 VIZ Media 查看此卷 ↗</a>
-        </dialog>
-      </section>
+      </figure>
+    </section>
+
+    <section class="quick-facts" aria-label="特性概览">
+      <dl class="facts-grid shell">
+        <div><dt>阅读布局</dt><dd>4 种</dd></div>
+        <div><dt>书库视图</dt><dd>网格 / 列表</dd></div>
+        <div><dt>翻页方向</dt><dd>横向 / 纵向</dd></div>
+        <div><dt>漫画文件与阅读进度</dt><dd>本地优先</dd></div>
+      </dl>
     </section>
 
     <section class="features shell section" id="features" aria-labelledby="features-title">
-      <div class="section-heading"><h2 id="features-title">从入库到续读</h2><p>整理本地文件、选好读法，下次接着读。</p></div>
+      <div class="section-heading">
+        <p class="eyebrow">核心功能</p>
+        <h2 id="features-title">从入库到续读，<br>常用的操作都在手边。</h2>
+        <p>整理本地漫画、补齐作品资料、按习惯翻页。打开首页，就能接着上次读到的位置。</p>
+      </div>
       <div class="feature-grid">
-        <article class="feature feature-lead">
-          <div class="feature-copy"><h3>每部作品都有自己的书架位置</h3><p>拖入 CBZ、CBR、PDF、漫画 EPUB 或散图文件夹。把同系列的漫画合成一部作品，给已有作品追加卷册，再按分组、封面、列表或拼音搜索找书。</p></div>
-          <img src="assets/shots/shelf.jpg" width="1920" height="1307" loading="lazy" decoding="async" alt="BOOM! 的封面书库与分类栏">
+        <article class="feature feature-wide feature-shelf">
+          <div class="feature-copy">
+            <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-shelf"/></svg></span>
+            <h3>按作品整理书库</h3>
+            <p>拖入文件或文件夹，把同一部漫画的卷册归在一起。切换封面网格和列表，按分组筛选，也可以拖动作品自定义顺序。</p>
+            <ul class="chips" aria-label="书库功能"><li>封面网格 / 列表</li><li>分组与排序</li><li>卷 / 话目录</li></ul>
+          </div>
+          <img class="feature-shot" src="assets/shots/shelf.jpg" width="1920" height="1307" loading="lazy" alt="BOOM! 的封面网格书库">
         </article>
-        <article class="feature feature-tinted"><h3>同一网络，扫码传书</h3><p>在 Mac 里打开「局域网传书」。同一网络的手机扫码，电脑也可打开链接上传。回到 Mac 确认入库。</p><ol><li>Mac 打开传书窗口</li><li>扫码或打开链接上传</li><li>选择卷册与入库方式</li></ol></article>
-        <article class="feature"><h3>像翻纸书一样读</h3><p>单页、双页、自动布局或连续竖滚。用触控板、鼠标和方向键翻页，按作品保留翻页方向，按喜好调整纸色和纹理。</p></article>
-        <article class="feature"><h3>给某一页写想法</h3><p>使用页码标记、缩略图和书签跳到目标页。打开页面菜单或阅读工具栏写下想法，之后回到同一页查看和编辑。</p></article>
-        <article class="feature"><h3>续读、统计与作品资料</h3><p>首页找回上次读到的卷册和页码，浏览热力图与阅读时长。作品详情里可以看阅读统计，也可联网补充书名、作者和首发来源。</p></article>
-        <article class="feature"><h3>接入自己的 WebDAV</h3><p>从 WebDAV 导入漫画，或用它同步书库。通过「设置 → 通用」切换简体中文、繁體中文、English、日本語或 한국어。</p></article>
+        <article class="feature feature-wide feature-metadata">
+          <div class="feature-copy">
+            <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-sparkles"/></svg></span>
+            <h3>漫画资料与首发来源</h3>
+            <p>刷新书库时自动匹配漫画名、作者和高清封面。确认首发平台或刊物后，来源标识会显示在书名旁。</p>
+          </div>
+          <div class="metadata-preview" aria-hidden="true">
+            <div class="source-ring"><svg aria-hidden="true"><use href="#icon-sparkles"/></svg></div>
+            <span>书名与作者</span><span>高清封面</span><span>首发平台或刊物</span>
+          </div>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-reader"/></svg></span>
+          <h3>按习惯翻页</h3>
+          <p>支持单页、双页、连续竖滚和自动布局。拖动页角体验仿真翻页，双页阅读时，横页可以整页显示。</p>
+          <ul class="chips"><li>仿真翻页</li><li>单页 / 双页 / 竖滚 / 自动</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-progress"/></svg></span>
+          <h3>接着上次读</h3>
+          <p>打开首页就能从上次的页码继续；读完一卷，可以直接接到下一卷。</p>
+          <ul class="chips"><li>进度记忆</li><li>跨卷续读</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-activity"/></svg></span>
+          <h3>回看阅读记录</h3>
+          <p>首页汇总阅读历史、时长和热力图。打开作品详情，可单独查看这部漫画的阅读统计。</p>
+          <ul class="chips"><li>阅读时长</li><li>阅读热力图</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-file"/></svg></span>
+          <h3>导入常见漫画格式</h3>
+          <p>打开 CBZ、CBR、PDF、EPUB，也能把存着散图的文件夹直接拖入。</p>
+          <ul class="chips"><li>压缩包</li><li>PDF / EPUB</li><li>散图</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-search"/></svg></span>
+          <h3>在自己的书库找书</h3>
+          <p>按书名、原名、作者或首发来源搜索，也支持用拼音全拼和首字母找书。</p>
+          <ul class="chips"><li>本地搜索</li><li>分组筛选</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-bookmark"/></svg></span>
+          <h3>随时翻回喜欢的页</h3>
+          <p>通过书签或缩略图跳到目标页。跳错了，可以撤销并回到刚才的位置。</p>
+          <ul class="chips"><li>页面书签</li><li>缩略图跳页</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-download"/></svg></span>
+          <h3>局域网传书</h3>
+          <p>在 Mac 上打开「局域网传书…」。同一网络中的手机可以扫码，电脑可以打开链接上传，传完在 Mac 上确认入库。</p>
+          <ul class="chips"><li>扫码或链接上传</li><li>可多选</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-bookmark"/></svg></span>
+          <h3>给漫画写逐页想法</h3>
+          <p>在阅读器里为当前页写下想法。下次翻到同一页，可以查看或继续编辑。</p>
+          <ul class="chips"><li>按页记录</li><li>随时编辑</li></ul>
+        </article>
+        <article class="feature">
+          <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-settings"/></svg></span>
+          <h3>切换界面语言</h3>
+          <p>在「设置 → 通用」选择简体中文、繁體中文、English、日本語或 한국어，也可以跟随系统。</p>
+          <ul class="chips"><li>五种语言</li><li>跟随系统</li></ul>
+        </article>
       </div>
     </section>
 
-    <section class="guide section" id="install" aria-labelledby="install-title">
-      <div class="shell guide-grid">
-        <div><h2 id="install-title">安装 BOOM!</h2><p>适用于 Apple 芯片 Mac，要求 macOS 26 或更新版本。</p><p>安装包采用临时签名，首次打开时 macOS 可能会提示验证开发者。</p><a class="button button-secondary" href="https://github.com/Wusshilan/BOOM/releases/tag/v0.2.1">发布说明和校验值 ↗</a></div>
-        <ol><li>下载并打开 DMG。</li><li>把 BOOM! 拖到「应用程序」。</li><li>打开 BOOM!，在海报墙上探索功能，设置默认读法，然后导入漫画。也可以直接跳到书库设置。</li></ol>
+    <section class="tour section" id="tour" aria-labelledby="tour-title">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">界面导览</p>
+          <h2 id="tour-title">看看 BOOM! 怎么用。</h2>
+          <p>在三个实际界面之间切换，看看入库、找书和阅读分别怎么做。</p>
+        </div>
+        <div class="tour-layout" data-tour>
+          <div class="tour-tabs" aria-label="选择产品界面" hidden>
+            <button type="button" id="tab-shelf" data-panel="shot-shelf"><span class="tour-index" aria-hidden="true">01</span><strong>书库</strong><span class="tour-description">封面、分组与排序</span></button>
+            <button type="button" id="tab-home" data-panel="shot-home"><span class="tour-index" aria-hidden="true">02</span><strong>首页</strong><span class="tour-description">进度与阅读记录</span></button>
+            <button type="button" id="tab-reader" data-panel="shot-reader"><span class="tour-index" aria-hidden="true">03</span><strong>阅读器</strong><span class="tour-description">单页、双页与竖滚</span></button>
+          </div>
+          <div class="tour-panels">
+            <figure id="shot-shelf">
+              <div class="shot-frame"><img src="assets/shots/shelf.jpg" width="1920" height="1307" alt="书库页面的漫画封面网格和分组筛选" loading="lazy" decoding="async"></div>
+              <figcaption><strong>书库里，每部作品各有一张封面。</strong><p>把同一部漫画的卷册整理在一起，按分组和排序查找。书库支持封面网格和列表，点开作品即可浏览卷或话。</p><ul class="tour-checks"><li>封面网格与列表</li><li>分组筛选</li><li>卷 / 话目录</li></ul></figcaption>
+            </figure>
+            <figure id="shot-home">
+              <div class="shot-frame"><img src="assets/shots/home.jpg" width="1920" height="1307" alt="首页展示继续阅读、最近入库和阅读统计" loading="lazy" decoding="async"></div>
+              <figcaption><strong>继续阅读，从上次的位置开始。</strong><p>首页展示当前在读和最近入库的漫画，也能看到阅读时长和近期记录。</p><ul class="tour-checks"><li>从上次的页码续读</li><li>回看阅读历史</li><li>浏览最近入库</li></ul></figcaption>
+            </figure>
+            <div id="shot-reader">
+              <figure>
+                <div class="shot-frame"><img src="assets/shots/reader.jpg" width="1920" height="1307" alt="BOOM! 阅读器的双页视图" loading="lazy" decoding="async"></div>
+                <figcaption><strong>翻到想看的那一页。</strong><p>从目录选择卷或话，用缩略图跳页，或者打开书签回到标记的位置。</p><ul class="tour-checks"><li>卷 / 话目录</li><li>缩略图跳页</li><li>页面书签</li></ul></figcaption>
+              </figure>
+              <section class="reader-settings" aria-labelledby="reader-settings-title">
+                <div class="reader-settings-heading">
+                  <span class="icon-tile"><svg aria-hidden="true"><use href="#icon-settings"/></svg></span>
+                  <div>
+                    <h3 id="reader-settings-title">阅读设置</h3>
+                    <p>从阅读器工具栏打开「阅读设置」。</p>
+                  </div>
+                </div>
+                <div class="shot-frame reader-settings-shot"><img src="assets/shots/reader-settings.jpg" width="1920" height="1307" alt="BOOM! 阅读设置面板，展示阅读模式、封面模糊背景、页面大小、翻页动画、黑白漫模式和阅读手势" loading="lazy" decoding="async"></div>
+                <dl class="reader-settings-grid">
+                  <div><dt>阅读模式</dt><dd>在单页、双页和连续竖滚之间切换。自动布局会在宽窗口显示双页、窄窗口显示单页。</dd></div>
+                  <div><dt>翻页方向与封面</dt><dd>支持从左向右、从右向左、从上向下和从下向上翻页。可为每卷首页开启封面模糊背景，双页模式还可以单独显示封面。</dd></div>
+                  <div><dt>页面大小与动画</dt><dd>调整画面的适应方式，在仿真、平移、覆盖、渐变或无动画之间选择。</dd></div>
+                  <div><dt>黑白漫模式与背景</dt><dd>开启黑白漫模式后可调节黑白度，也可以单独更换阅读背景色。</dd></div>
+                  <div><dt>阅读手势</dt><dd>设置双击放大或还原，以及长按拖动阅读进度。</dd></div>
+                  <div><dt>纸张设置</dt><dd>选择纸张纹理，调节纸纹强度与纸张暖度。</dd></div>
+                  <div><dt>自动翻页</dt><dd>可设定 1–300 秒的翻页间隔，默认 10 秒。</dd></div>
+                </dl>
+              </section>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="section shell faq" id="faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">常见问题</h2>
-      <div>
-        <details><summary>可以离线阅读吗？</summary><p>可以，本地漫画文件和已有阅读进度都能离线访问。在线匹配漫画资料和 WebDAV 需要网络连接。</p></details>
-        <details><summary>传书时手机需要下载应用吗？</summary><p>手机和 Mac 连上同一个局域网后，用手机浏览器打开 Mac 上显示的二维码或链接即可。单个文件最大 4 GB，关闭传书窗口会停止接收。</p></details>
-        <details><summary>怎样把多卷漫画放到同一部作品？</summary><p>多选文件或文件夹后，可在导入界面合为一本、按文件夹入库，或追加到已有作品。</p></details>
-        <details><summary>怎样重新打开开始引导？</summary><p>打开 Mac 菜单栏的「帮助 → 开始引导…」。</p></details>
-        <details><summary>漫画封面来源</summary><p>海报墙使用 VIZ Media 出版页上的 36 张正式封面，来自《航海王》《龙珠》《电锯人》《鬼灭之刃》等 11 部漫画。点开任一封面可访问对应卷册的出版页。</p></details>
+    <section class="section shell" aria-labelledby="more-title">
+      <div class="section-heading">
+        <p class="eyebrow">阅读细节</p>
+        <h2 id="more-title">阅读时顺手的设置。</h2>
+      </div>
+      <div class="more-grid">
+        <article><svg aria-hidden="true"><use href="#icon-settings"/></svg><h3>作品阅读设置</h3><p>每部漫画可以保留自己的阅读布局和翻页方向。</p></article>
+        <article><svg aria-hidden="true"><use href="#icon-keyboard"/></svg><h3>键盘与触控板</h3><p>支持方向键翻页，也可以用触控板或鼠标拖动页角。</p></article>
+        <article><svg aria-hidden="true"><use href="#icon-moon"/></svg><h3>浅色与深色外观</h3><p>自行选择浅色、深色，或跟随系统外观。</p></article>
+        <article><svg aria-hidden="true"><use href="#icon-cloud"/></svg><h3>WebDAV 书源</h3><p>连接自己的 WebDAV，从云端导入漫画，也可以通过 WebDAV 同步书库。</p></article>
+        <article><svg aria-hidden="true"><use href="#icon-file"/></svg><h3>卷册追加与重排</h3><p>给已有作品追加卷册，在目录里整理阅读顺序。</p></article>
+        <article><svg aria-hidden="true"><use href="#icon-shelf"/></svg><h3>单独显示封面</h3><p>双页阅读可以让封面独占一页，再按顺序展开后续页面。</p></article>
+      </div>
+    </section>
+
+    <section class="section local-first" aria-labelledby="local-title">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">本地优先</p>
+          <h2 id="local-title">把自己的漫画，<br>放在自己的书库里。</h2>
+          <p>选择要入库的文件或目录，按自己的方式整理，再从任意一卷开始阅读。</p>
+        </div>
+        <div class="principles">
+          <article><span aria-hidden="true">01</span><h3>选择文件</h3><p>直接打开本机文件，或从自己的 WebDAV 选择漫画。</p></article>
+          <article><span aria-hidden="true">02</span><h3>整理入库</h3><p>单独入库、合成一部作品，或者按文件夹归组。</p></article>
+          <article><span aria-hidden="true">03</span><h3>按卷或话阅读</h3><p>选择合适的目录单位和布局，翻到想看的那一卷。</p></article>
+          <article><span aria-hidden="true">04</span><h3>记录阅读进度</h3><p>阅读页码、书签和历史随作品保存在书库里。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <div class="shell faq-layout">
+        <div class="section-heading">
+          <p class="eyebrow">常见问题</p>
+          <h2 id="faq-title">下载和使用前，<br>你可能想知道。</h2>
+        </div>
+        <div class="faq-list">
+          <details><summary>支持哪些平台？<svg aria-hidden="true"><use href="#icon-chevron"/></svg></summary><p>当前为 macOS 版，项目最低系统要求为 macOS 26。Windows 和 Android 版已规划，安装包状态以下载区为准。</p></details>
+          <details><summary>可以导入哪些文件？<svg aria-hidden="true"><use href="#icon-chevron"/></svg></summary><p>支持 CBZ、CBR、ZIP、7Z、RAR 等压缩包，PDF、EPUB，以及含有漫画图片的文件夹。</p></details>
+          <details><summary>怎样把多卷漫画整理到一起？<svg aria-hidden="true"><use href="#icon-chevron"/></svg></summary><p>多选文件或文件夹导入后，可以在导入界面选择合为一本、按文件夹入库，也能追加到已有作品。</p></details>
+          <details><summary>没有找到首发来源怎么办？<svg aria-hidden="true"><use href="#icon-chevron"/></svg></summary><p>无法确认首发平台或刊物时，刮削会把该字段留空。作品详情里的编辑面板也可以手动补充来源。</p></details>
+          <details><summary>阅读进度会保存吗？<svg aria-hidden="true"><use href="#icon-chevron"/></svg></summary><p>会。应用记录当前卷和页码；打开首页的继续阅读，即可接着上次的位置。</p></details>
+          <details><summary>一定要联网才能读吗？<svg aria-hidden="true"><use href="#icon-chevron"/></svg></summary><p>本机文件可离线阅读。在线漫画资料匹配和 WebDAV 等功能需要网络连接。</p></details>
+        </div>
       </div>
     </section>
   </main>
-  <footer class="site-footer"><div class="footer-bottom shell"><a class="brand" href="#top">BOOM!</a><nav aria-label="页脚导航"><a href="changelog/">更新日志</a><a href="https://github.com/Wusshilan/BOOM/issues">问题反馈 ↗</a><a href="#top">返回顶部 ↑</a></nav></div></footer>
+
+  <footer class="site-footer">
+    <div class="shell footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="BOOM! 返回首页顶部"><img src="assets/boom-icon.png" width="38" height="38" alt="" loading="lazy"><span>BOOM!</span></a>
+        <p>本地漫画阅读器。<br>整理自己的漫画书库，按习惯开始阅读。</p>
+      </div>
+      <nav aria-label="产品链接"><h3>产品</h3><a href="#features">核心功能</a><a href="#tour">界面导览</a></nav>
+      <nav aria-label="下载与帮助"><h3>下载与帮助</h3><a href="#download">平台下载</a><a href="/changelog/">更新日志</a><a href="#faq">常见问题</a></nav>
+      <div><h3>平台</h3><p>macOS 首发</p><p>Windows / Android 已规划</p></div>
+    </div>
+    <div class="footer-bottom shell"><small>Copyright © 2026 Ryan Gee. All rights reserved.</small><a href="#top">返回顶部 ↑</a></div>
+  </footer>
 </body>
 </html>
