@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ReaderView: View {
+    private static let controlsWidth: CGFloat = 460
+    private static let controlsHeight: CGFloat = 48
+
     @Environment(Library.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("pageAnimation") private var pageAnimation = PageAnimation.curl
@@ -52,6 +55,7 @@ struct ReaderView: View {
     @State private var jumpOrigin: Location?
     @State private var bookmarkNotice: Date?
     @State private var bookmarkPull = BookmarkPullState()
+    @State private var pendingThought: Location?
     @State private var thoughtPage: Location?
     @State private var closingThought: Location?
     @State private var thoughtDraft = ""
@@ -166,7 +170,7 @@ struct ReaderView: View {
 
     private var autoTurnKey: String? {
         guard autoTurnEnabled, store.active, store.reading == volume.id, store.panel == nil, !store.busy,
-              readerPanel == nil, pendingAI == nil, pageSeek == nil, thoughtPage == nil,
+              readerPanel == nil, pendingAI == nil, pageSeek == nil, thoughtPage == nil, pendingThought == nil,
               bookmarkPull.session == nil, !scrollHold,
               !finished, problem == nil, aiReady, !aiDisplayLocked,
               anchor == nil, queued.isEmpty else { return nil }
@@ -314,6 +318,10 @@ struct ReaderView: View {
         }
         .onChange(of: store.controlsVisible) { if !store.controlsVisible { readerPanel = nil } }
         .onChange(of: store.panel?.id) { if store.panel != nil { readerPanel = nil } }
+        .onChange(of: readyThought) {
+            if let readyThought { openThought(at: readyThought) }
+        }
+        .onChange(of: problem) { if problem != nil { pendingThought = nil } }
         .onAppear { isFullScreen = NSApp.mainWindow?.styleMask.contains(.fullScreen) ?? false }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in isFullScreen = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in isFullScreen = false }
@@ -688,6 +696,7 @@ struct ReaderView: View {
 
     private func step(_ delta: Int) {
         guard problem == nil, !finished, pageSeek == nil else { return }
+        pendingThought = nil
         store.input()
         if crossing || animating || turn != nil || store.reading != volume.id || (book.mode != .scrolling && loadedKey != readKey) {
             queued.append(delta)
@@ -758,6 +767,7 @@ struct ReaderView: View {
 
     private func cancelTurn() {
         bookmarkPull.session = nil
+        pendingThought = nil
         crossingTask?.cancel()
         crossing = false
         generation += 1
@@ -978,6 +988,7 @@ extension ReaderView {
 
     private func show(_ panel: ReaderPanel?) {
         controlsOpeningTap = nil
+        pendingThought = nil
         store.input()
         readerPanel = panel
         if panel != nil { pageSeek = nil }
@@ -1058,8 +1069,8 @@ extension ReaderView {
     private func readerChrome(_ size: CGSize) -> some View {
         let width = min(800 * controlScale, size.width - 36)
         let height = 52 * controlScale
-        let panelHeight = max(200, size.height - height - 50)
-        let panelScale = min(controlScale, max(1, panelHeight / 400))
+        let topInset = height + 32
+        let bottomInset = Self.controlsHeight * controlScale + 32
         return ZStack(alignment: .top) {
             if menuVisible {
                 Color.clear.contentShape(Rectangle())
@@ -1072,18 +1083,24 @@ extension ReaderView {
             }
             ZStack(alignment: .top) {
                 if let panel = readerPanel {
-                    let side: Alignment = panel == .volumes ? .topLeading : .topTrailing
-                    let anchor: UnitPoint = panel == .volumes ? .topLeading : .topTrailing
+                    let atBottom = panel == .pages
+                    let side: Alignment = atBottom ? .bottomTrailing : panel == .volumes ? .topLeading : .topTrailing
+                    let anchor: UnitPoint = atBottom ? .bottomTrailing : panel == .volumes ? .topLeading : .topTrailing
+                    let panelHeight = max(200, size.height - topInset - (atBottom ? bottomInset : 18))
+                    let panelScale = min(controlScale, max(1, panelHeight / 400))
                     readerPanelBody(panel, maxHeight: panelHeight / panelScale)
                         .readerTypography(layoutScale: panelScale)
                         .scaleEffect(panelScale, anchor: anchor)
                         .id(panel)
-                        .transition(GlassPresentation.transition(anchor: anchor, offset: -8, reduceMotion: reduceMotion))
-                        .frame(width: width, alignment: side)
+                        .transition(GlassPresentation.transition(anchor: anchor, offset: atBottom ? 8 : -8,
+                                                                 reduceMotion: reduceMotion))
+                        .frame(width: atBottom ? Self.controlsWidth * controlScale : width, alignment: side)
+                        .padding(.top, atBottom ? 0 : topInset)
+                        .padding(.bottom, atBottom ? bottomInset : 0)
+                        .frame(maxHeight: .infinity, alignment: atBottom ? .bottom : .top)
                         .zIndex(1)
                 }
             }
-            .padding(.top, height + 32)
             .allowsHitTesting(readerPanel != nil)
             .animation(GlassPresentation.motion(opening: readerPanel != nil, reduceMotion: reduceMotion), value: readerPanel)
             VStack {
@@ -1095,7 +1112,8 @@ extension ReaderView {
                         .scaleEffect(controlScale, anchor: .top)
                 }
                 Spacer(minLength: 0)
-                GlassPresentationLayer(isPresented: readerPanel == nil && (menuVisible || pageSeek?.showsProgress == true),
+                GlassPresentationLayer(isPresented: readerPanel == .pages ||
+                                       (readerPanel == nil && (menuVisible || pageSeek?.showsProgress == true)),
                                        anchor: .bottom) {
                     controls.scaleEffect(controlScale, anchor: .bottom)
                 }
@@ -1159,16 +1177,6 @@ extension ReaderView {
             ReaderButton(icon: marked ? "bookmark.fill" : "bookmark", title: marked ? "移除书签" : "添加书签", selected: marked) {
                 store.setBookmark(!marked, volume: volume.id, page: start)
             }
-            ReaderButton(icon: "square.and.pencil", title: "写想法") {
-                show(nil)
-                let page = book.mode == .scrolling ? volume.page : start
-                openThought(at: Location(volume: volume.id, page: page))
-            }
-            .disabled(!aiReady || aiDisplayLocked)
-            ReaderButton(icon: readerPanel == .pages ? "square.grid.2x2.fill" : "square.grid.2x2",
-                         title: "缩略图与书签", selected: readerPanel == .pages) {
-                show(readerPanel == .pages ? nil : .pages)
-            }
             ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai) {
                 show(readerPanel == .ai ? nil : .ai)
             }
@@ -1208,7 +1216,9 @@ extension ReaderView {
                     if item.id != volume.id { cancelTurn(); store.open(item) }
                 }
             case .pages:
-                PagePicker(volume: volume, visiblePages: pages) { index in
+                PagePicker(volume: volume, visiblePages: pages, thoughts: store.shelf.pageThoughts?[volume.id] ?? [:],
+                           canWrite: canAct(on: currentThought), write: { openThoughtFromPicker(at: currentThought.page) },
+                           editThought: openThoughtFromPicker) { index in
                     show(nil)
                     jumpWithUndo(index)
                 }
@@ -1267,16 +1277,25 @@ extension ReaderView {
                 Image(systemName: vertical ? (order == direction ? "chevron.up" : "chevron.down") : "chevron.left")
                     .frame(width: 30, height: 30)
             }.accessibilityLabel(LocalizedStringKey(order == 1 ? "上一页" : "下一页"))
+                .disabled(readerPanel != nil)
             ReaderProgressSlider(volume: volume, page: start, target: pageSeek?.target, rightToLeft: book.rightToLeft,
                                  select: selectProgress, edit: editProgress)
+                .disabled(readerPanel != nil)
+                .allowsHitTesting(readerPanel == nil)
             Text("\((pageSeek?.target ?? start) + 1) / \(volume.count)").miFont(13).monospacedDigit().fixedSize()
+            ReaderButton(icon: readerPanel == .pages ? "square.grid.2x2.fill" : "square.grid.2x2",
+                         title: ReaderPanel.pages.rawValue, selected: readerPanel == .pages) {
+                show(readerPanel == .pages ? nil : .pages)
+            }
+            .disabled(pageSeek != nil)
             Button { step(order) } label: {
                 Image(systemName: vertical ? (order == direction ? "chevron.down" : "chevron.up") : "chevron.right")
                     .frame(width: 30, height: 30)
             }.accessibilityLabel(LocalizedStringKey(order == 1 ? "下一页" : "上一页"))
+                .disabled(readerPanel != nil)
         }
         .font(.system(size: 15, weight: .medium))
-        .buttonStyle(.plain).padding(.horizontal, 12).frame(maxWidth: 460, minHeight: 48)
+        .buttonStyle(.plain).padding(.horizontal, 12).frame(maxWidth: Self.controlsWidth, minHeight: Self.controlsHeight)
         .glassEffect(.regular, in: .capsule)
     }
 
@@ -1401,6 +1420,7 @@ extension ReaderView {
     private func toggleControls() {
         guard pageSeek == nil, !scrollHold else { return }
         controlsOpeningTap = nil
+        pendingThought = nil
         if store.controlsVisible { readerPanel = nil }
         store.controlsVisible.toggle()
         store.input()
@@ -1413,8 +1433,32 @@ extension ReaderView {
         bookmarkNotice = Date()
     }
 
+    private var currentThought: Location {
+        Location(volume: volume.id, page: book.mode == .scrolling ? volume.page : start)
+    }
+
+    private var readyThought: Location? {
+        guard let location = pendingThought, location.volume == volume.id, problem == nil,
+              store.panel == nil, canAct(on: location) else { return nil }
+        if book.mode == .scrolling && scrollTo != location { return nil }
+        return location
+    }
+
+    private func openThoughtFromPicker(at page: Int) {
+        guard (0..<volume.count).contains(page) else { return }
+        let location = Location(volume: volume.id, page: page)
+        show(nil)
+        if pages.contains(page), canAct(on: location) {
+            openThought(at: location)
+        } else {
+            jumpWithUndo(page)
+            pendingThought = location
+        }
+    }
+
     private func openThought(at location: Location) {
         guard thoughtPage == nil, canAct(on: location) else { return }
+        pendingThought = nil
         store.input()
         thoughtDraft = store.shelf.pageThoughts?[location.volume]?[location.page] ?? ""
         thoughtSaveFailed = false
@@ -1845,48 +1889,106 @@ private struct AsyncPage: View {
 }
 
 private struct PagePicker: View {
+    private enum Tab { case pages, bookmarks, thoughts }
+
     let volume: Volume
     let visiblePages: [Int]
+    let thoughts: [Int: String]
+    let canWrite: Bool
+    let write: () -> Void
+    let editThought: (Int) -> Void
     let choose: (Int) -> Void
-    @State private var bookmarks = false
+    @State private var tab: Tab = .pages
 
     var body: some View {
         VStack {
-            ReaderSegments(label: "目录", selection: $bookmarks,
-                           options: [(false, "全部页面"), (true, AppText.format("书签 · \(volume.marks.count)"))])
+            ReaderSegments(label: "目录", selection: $tab,
+                           options: [(.pages, "全部页面"), (.bookmarks, AppText.format("书签 · \(volume.marks.count)")),
+                                     (.thoughts, "想法")])
                 .fixedSize(horizontal: false, vertical: true)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))], spacing: 12) {
-                        ForEach(bookmarks ? volume.marks.sorted() : Array(0..<volume.count), id: \.self) { index in
-                            let visible = visiblePages.contains(index)
-                            Button { choose(index) } label: {
-                                VStack {
-                                    AsyncPage(volume: volume, index: index, pixels: 200).frame(width: 74, height: 104)
-                                        .overlay {
-                                            if visible {
-                                                RoundedRectangle(cornerRadius: 4).strokeBorder(Color.boom, lineWidth: 2)
-                                            }
+            if tab == .thoughts {
+                thoughtList
+            } else {
+                thumbnails
+            }
+        }
+    }
+
+    private var thumbnails: some View {
+        let bookmarks = tab == .bookmarks
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))], spacing: 12) {
+                    ForEach(bookmarks ? volume.marks.sorted() : Array(0..<volume.count), id: \.self) { index in
+                        let visible = visiblePages.contains(index)
+                        Button { choose(index) } label: {
+                            VStack {
+                                AsyncPage(volume: volume, index: index, pixels: 200).frame(width: 74, height: 104)
+                                    .overlay {
+                                        if visible {
+                                            RoundedRectangle(cornerRadius: 4).strokeBorder(Color.boom, lineWidth: 2)
                                         }
-                                    Text("第 \(index + 1) 页").miFont(11)
-                                        .foregroundStyle(visible ? Color.boom : .primary)
+                                    }
+                                Text("第 \(index + 1) 页").miFont(11)
+                                    .foregroundStyle(visible ? Color.boom : .primary)
+                            }
+                        }.buttonStyle(.plain).id(index)
+                            .accessibilityAddTraits(visible ? .isSelected : [])
+                    }
+                }
+            }
+            .overlay {
+                if bookmarks && volume.marks.isEmpty {
+                    Text("本章还没有书签").miFont(13).foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: bookmarks, initial: true) {
+                if !bookmarks || volume.marks.contains(volume.page) {
+                    proxy.scrollTo(volume.page, anchor: .center)
+                } else if let first = volume.marks.min() {
+                    proxy.scrollTo(first, anchor: .top)
+                }
+            }
+        }
+    }
+
+    private var thoughtList: some View {
+        let entries = thoughts.filter { (0..<volume.count).contains($0.key) }.sorted { $0.key < $1.key }
+        return VStack(alignment: .trailing, spacing: 8) {
+            Button(action: write) {
+                Label("写想法", systemImage: "square.and.pencil").miFont(13, .medium)
+            }
+            .buttonStyle(.glassCapsule)
+            .disabled(!canWrite)
+
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(entries, id: \.key) { entry in
+                        Button { editThought(entry.key) } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("第 \(entry.key + 1) 页").miFont(12, .semibold)
+                                        .foregroundStyle(visiblePages.contains(entry.key) ? Color.boom : .primary)
+                                    Text(verbatim: entry.value).miFont(13).lineLimit(3)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.leading)
                                 }
-                            }.buttonStyle(.plain).id(index)
-                                .accessibilityAddTraits(visible ? .isSelected : [])
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.secondary).accessibilityHidden(true)
+                            }
+                            .padding(10)
+                            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 10))
+                            .contentShape(.rect(cornerRadius: 10))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
-                .overlay {
-                    if bookmarks && volume.marks.isEmpty {
-                        Text("本章还没有书签").miFont(13).foregroundStyle(.secondary)
-                    }
-                }
-                .onChange(of: bookmarks, initial: true) {
-                    if !bookmarks || volume.marks.contains(volume.page) {
-                        proxy.scrollTo(volume.page, anchor: .center)
-                    } else if let first = volume.marks.min() {
-                        proxy.scrollTo(first, anchor: .top)
-                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .overlay {
+                if entries.isEmpty {
+                    Text("本章还没有想法").miFont(13).foregroundStyle(.secondary)
                 }
             }
         }

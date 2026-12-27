@@ -14,7 +14,7 @@ struct OnboardingView: View {
 
         var copy: (title: String, emphasis: String, description: String) {
             switch self {
-            case .tour: ("欢迎来到", "BOOM!", "点击海报或左右拖动，探索书库、阅读器和首页。")
+            case .tour: ("欢迎来到", "BOOM!", "拖动海报墙浏览封面，点开喜欢的漫画，再看看 BOOM! 的实机界面。")
             case .preferences: ("选择漫画的", "默认读法", "这些选项只影响新导入的漫画。已有作品会保留各自的阅读设置。")
             case .habits: ("设置你的", "阅读习惯", "这些设置适用于所有漫画。以后可以在「设置」的「阅读」中修改。")
             case .library: ("把漫画加入", "你的书库", "漫画文件会保留在原处。你也可以把文件夹或文件直接拖到这里。")

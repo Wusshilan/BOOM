@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ReaderPanel: String {
     case volumes = "分卷目录"
-    case pages = "缩略图与书签"
+    case pages = "缩略图、书签与想法"
     case options = "阅读设置"
     case paper = "纸质书模拟"
     case ai = "AI 增强"

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f2e8">
   <meta name="description" content="BOOM! 是 macOS 本地漫画阅读器。扫码传书、按卷整理、像翻纸书一样阅读，还能给每页漫画写下想法。">
-  <title>BOOM! 0.2.0 — macOS 本地漫画阅读器</title>
+  <title>BOOM! 0.2.1 — macOS 本地漫画阅读器</title>
   <link rel="icon" type="image/png" href="assets/boom-icon.png">
   <link rel="stylesheet" href="styles.css">
   <script src="navigation.js" defer></script>
@@ -26,22 +26,90 @@
   <main id="main">
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="hero-copy" id="download">
-        <a class="edition" href="changelog/#v0.2.0">BOOM! 0.2.0 <span aria-hidden="true">↗</span></a>
+        <a class="edition" href="changelog/#v0.2.1">BOOM! 0.2.1 <span aria-hidden="true">↗</span></a>
         <h1 id="hero-title">挑一部漫画，<br><em>翻开就读。</em></h1>
         <p>在 Mac 上整理你的漫画书库。用手机扫码传书，拖动页角翻页，给喜欢的那一格写下想法。</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.0/BOOM-0.2.0-macOS-arm64.dmg">下载 macOS 版 <span aria-hidden="true">↓</span></a>
+          <a class="button button-primary" href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.1/BOOM-0.2.1-macOS-arm64.dmg">下载 macOS 版 <span aria-hidden="true">↓</span></a>
           <a class="button button-secondary" href="#install">安装说明 <span aria-hidden="true">↘</span></a>
         </div>
         <p class="system">macOS 26 或更新版本 · Apple 芯片 · DMG</p>
       </div>
       <section class="poster-wall" id="tour" aria-label="漫画海报墙与界面导览" data-tour>
         <div class="poster-stage">
-          <div class="poster-tabs" aria-label="选择一个海报主题">
-            <a draggable="false" class="poster poster-shelf" id="tab-shelf" href="#shot-shelf"><img src="assets/posters/shelf.jpg" width="512" height="768" alt="" draggable="false"><span>书库 <b aria-hidden="true">↗</b></span></a>
-            <a draggable="false" class="poster poster-reader" id="tab-reader" href="#shot-reader"><img src="assets/posters/reader.jpg" width="512" height="768" alt="" draggable="false"><span>阅读器 <b aria-hidden="true">↗</b></span></a>
-            <a draggable="false" class="poster poster-home" id="tab-home" href="#shot-home"><img src="assets/posters/home.jpg" width="512" height="768" alt="" draggable="false"><span>首页 <b aria-hidden="true">↗</b></span></a>
+          <div class="poster-scroll" tabindex="0" role="region" aria-label="36 张漫画封面，拖动海报墙横向浏览">
+            <div class="poster-covers">
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/one-piece-volume-1-0/product/139" draggable="false" data-cover><img src="assets/posters/one-piece-1.jpg" width="300" height="450" alt="One Piece, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dragon-ball-volume-1-0/product/104" draggable="false" data-cover><img src="assets/posters/dragon-ball-1.jpg" width="300" height="450" alt="Dragon Ball, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-1-0/product/6419" draggable="false" data-cover><img src="assets/posters/chainsaw-man-1.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 1" decoding="async" draggable="false"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-1-0/product/5547" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-1.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-1-0/product/6116" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-1.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/naruto-volume-1-0/product/91" draggable="false" data-cover><img src="assets/posters/naruto-1.jpg" width="300" height="450" alt="Naruto, Vol. 1" decoding="async" draggable="false"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/bleach-volume-1-0/product/7136" draggable="false" data-cover><img src="assets/posters/bleach-1.jpg" width="320" height="400" alt="Bleach 20th Anniversary Edition, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/my-hero-academia-volume-1-0/product/3767" draggable="false" data-cover><img src="assets/posters/my-hero-academia-1.jpg" width="300" height="450" alt="My Hero Academia, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/spy-x-family-volume-1-0/product/6302" draggable="false" data-cover><img src="assets/posters/spy-x-family-1.jpg" width="320" height="480" alt="Spy x Family, Vol. 1" decoding="async" draggable="false"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dandadan-volume-1-0/product/7222" draggable="false" data-cover><img src="assets/posters/dandadan-1.jpg" width="320" height="480" alt="Dandadan, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/haikyu-volume-1-0/product/4823" draggable="false" data-cover><img src="assets/posters/haikyu-1.jpg" width="300" height="450" alt="Haikyu!!, Vol. 1" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/one-piece-volume-2-0/product/350" draggable="false" data-cover><img src="assets/posters/one-piece-2.jpg" width="300" height="450" alt="One Piece, Vol. 2" decoding="async" draggable="false"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dragon-ball-volume-2-0/product/105" draggable="false" data-cover><img src="assets/posters/dragon-ball-2.jpg" width="300" height="450" alt="Dragon Ball, Vol. 2" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-2-0/product/6495" draggable="false" data-cover><img src="assets/posters/chainsaw-man-2.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 2" decoding="async" draggable="false"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-2-0/product/5615" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-2.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-2-0/product/6163" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-2.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/bleach-volume-2-0/product/168" draggable="false" data-cover><img src="assets/posters/bleach-2.jpg" width="300" height="450" alt="Bleach, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/my-hero-academia-volume-2-0/product/3768" draggable="false" data-cover><img src="assets/posters/my-hero-academia-2.jpg" width="300" height="450" alt="My Hero Academia, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/spy-x-family-volume-2-0/product/6396" draggable="false" data-cover><img src="assets/posters/spy-x-family-2.jpg" width="320" height="480" alt="Spy x Family, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dandadan-volume-2-0/product/7307" draggable="false" data-cover><img src="assets/posters/dandadan-2.jpg" width="320" height="480" alt="Dandadan, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/haikyu-volume-2-0/product/4870" draggable="false" data-cover><img src="assets/posters/haikyu-2.jpg" width="320" height="480" alt="Haikyu!!, Vol. 2" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-3-0/product/6567" draggable="false" data-cover><img src="assets/posters/chainsaw-man-3.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-3-0/product/6227" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-3.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/naruto-volume-3-0/product/93" draggable="false" data-cover><img src="assets/posters/naruto-3.jpg" width="300" height="450" alt="Naruto, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/spy-x-family-volume-3-0/product/6498" draggable="false" data-cover><img src="assets/posters/spy-x-family-3.jpg" width="320" height="480" alt="Spy x Family, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/haikyu-volume-3-0/product/4894" draggable="false" data-cover><img src="assets/posters/haikyu-3.jpg" width="320" height="480" alt="Haikyu!!, Vol. 3" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dragon-ball-volume-4-0/product/107" draggable="false" data-cover><img src="assets/posters/dragon-ball-4.jpg" width="300" height="450" alt="Dragon Ball, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-4-0/product/5774" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-4.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/bleach-volume-4-0/product/170" draggable="false" data-cover><img src="assets/posters/bleach-4.jpg" width="300" height="450" alt="Bleach, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/dandadan-volume-4-0/product/7501" draggable="false" data-cover><img src="assets/posters/dandadan-4.jpg" width="320" height="480" alt="Dandadan, Vol. 4" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/one-piece-volume-5-0/product/349" draggable="false" data-cover><img src="assets/posters/one-piece-5.jpg" width="300" height="450" alt="One Piece, Vol. 5" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/my-hero-academia-volume-5-0/product/4858" draggable="false" data-cover><img src="assets/posters/my-hero-academia-5.jpg" width="320" height="480" alt="My Hero Academia, Vol. 5" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-6-0/product/6758" draggable="false" data-cover><img src="assets/posters/chainsaw-man-6.jpg" width="320" height="480" alt="Chainsaw Man, Vol. 6" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+              <div class="poster-column">
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/naruto-volume-6-0/product/313" draggable="false" data-cover><img src="assets/posters/naruto-6.jpg" width="300" height="450" alt="Naruto, Vol. 6" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-8-0/product/6570" draggable="false" data-cover><img src="assets/posters/jujutsu-kaisen-8.jpg" width="320" height="480" alt="Jujutsu Kaisen, Vol. 8" decoding="async" draggable="false" loading="lazy"></a>
+                <a class="comic-cover" href="https://www.viz.com/manga-books/manga/demon-slayer-kimetsu-no-yaiba-volume-9-0/product/6087" draggable="false" data-cover><img src="assets/posters/demon-slayer-kimetsu-no-yaiba-9.jpg" width="320" height="480" alt="Demon Slayer: Kimetsu no Yaiba, Vol. 9" decoding="async" draggable="false" loading="lazy"></a>
+              </div>
+            </div>
           </div>
+          <div class="poster-browse" hidden>
+            <button type="button" data-browse="-1" aria-label="向左浏览海报">←</button>
+            <button type="button" data-browse="1" aria-label="向右浏览海报">→</button>
+          </div>
+        </div>
+        <div class="tour-tabs" aria-label="选择功能界面">
+          <a id="tab-shelf" href="#shot-shelf">书库</a>
+          <a id="tab-reader" href="#shot-reader">阅读器</a>
+          <a id="tab-home" href="#shot-home">首页</a>
         </div>
         <div class="poster-panels">
           <section id="shot-shelf" class="poster-panel">
@@ -57,9 +125,10 @@
             <a class="shot-preview" href="assets/shots/home.jpg" data-preview aria-label="查看首页界面"><img src="assets/shots/home.jpg" width="1920" height="1307" alt="" decoding="async"><span>查看首页界面 ↗</span></a>
           </section>
         </div>
-        <dialog class="preview" aria-label="实机界面预览">
+        <dialog class="preview" aria-label="预览">
           <form method="dialog"><button class="button button-secondary button-small" autofocus>关闭预览</button></form>
           <img alt="">
+          <a class="cover-source" hidden>在 VIZ Media 查看此卷 ↗</a>
         </dialog>
       </section>
     </section>
@@ -81,7 +150,7 @@
 
     <section class="guide section" id="install" aria-labelledby="install-title">
       <div class="shell guide-grid">
-        <div><h2 id="install-title">安装 BOOM!</h2><p>适用于 Apple 芯片 Mac，要求 macOS 26 或更新版本。</p><p>安装包采用临时签名，首次打开时 macOS 可能会提示验证开发者。</p><a class="button button-secondary" href="https://github.com/Wusshilan/BOOM/releases/tag/v0.2.0">发布说明和校验值 ↗</a></div>
+        <div><h2 id="install-title">安装 BOOM!</h2><p>适用于 Apple 芯片 Mac，要求 macOS 26 或更新版本。</p><p>安装包采用临时签名，首次打开时 macOS 可能会提示验证开发者。</p><a class="button button-secondary" href="https://github.com/Wusshilan/BOOM/releases/tag/v0.2.1">发布说明和校验值 ↗</a></div>
         <ol><li>下载并打开 DMG。</li><li>把 BOOM! 拖到「应用程序」。</li><li>打开 BOOM!，在海报墙上探索功能，设置默认读法，然后导入漫画。也可以直接跳到书库设置。</li></ol>
       </div>
     </section>
@@ -93,7 +162,7 @@
         <details><summary>传书时手机需要下载应用吗？</summary><p>手机和 Mac 连上同一个局域网后，用手机浏览器打开 Mac 上显示的二维码或链接即可。单个文件最大 4 GB，关闭传书窗口会停止接收。</p></details>
         <details><summary>怎样把多卷漫画放到同一部作品？</summary><p>多选文件或文件夹后，可在导入界面合为一本、按文件夹入库，或追加到已有作品。</p></details>
         <details><summary>怎样重新打开开始引导？</summary><p>打开 Mac 菜单栏的「帮助 → 开始引导…」。</p></details>
-        <details><summary>漫画封面来源</summary><p>海报墙展示 VIZ Media 出版页的正式封面。<a href="https://www.viz.com/manga-books/manga/one-piece-volume-1-0/product/139">《航海王》第 1 卷</a>、<a href="https://www.viz.com/manga-books/manga/dragon-ball-volume-1-0/product/104">《龙珠》第 1 卷</a>、<a href="https://www.viz.com/manga-books/manga/chainsaw-man-volume-1-0/product/6419/paperback">《电锯人》第 1 卷</a>。</p></details>
+        <details><summary>漫画封面来源</summary><p>海报墙使用 VIZ Media 出版页上的 36 张正式封面，来自《航海王》《龙珠》《电锯人》《鬼灭之刃》等 11 部漫画。点开任一封面可访问对应卷册的出版页。</p></details>
       </div>
     </section>
   </main>

@@ -2,15 +2,15 @@
 <h1 align="center">BOOM!</h1>
 <p align="center"><strong>为 macOS 打造的本地漫画阅读器</strong><br />扫码传书、按卷整理、像翻纸书一样读。</p>
 <p align="center">
-  <a href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.0/BOOM-0.2.0-macOS-arm64.dmg"><img alt="下载 BOOM! 0.2.0" src="https://img.shields.io/badge/Download-v0.2.0-163EC7?style=for-the-badge&amp;logo=apple&amp;logoColor=white" /></a>
+  <a href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.1/BOOM-0.2.1-macOS-arm64.dmg"><img alt="下载 BOOM! 0.2.1" src="https://img.shields.io/badge/Download-v0.2.1-163EC7?style=for-the-badge&amp;logo=apple&amp;logoColor=white" /></a>
   <a href="https://boom.fontsopen.com/"><img alt="官方网站" src="https://img.shields.io/badge/Website-BOOM!-232B3A?style=for-the-badge" /></a>
 </p>
 <p align="center">macOS 26+ · Apple 芯片 · CBZ / CBR / PDF / 漫画 EPUB / 图片文件夹</p>
 <p align="center"><a href="CHANGELOG.md">更新日志</a> · <a href="#安装">安装</a> · <a href="#从源码运行">从源码运行</a> · <a href="https://github.com/Wusshilan/BOOM/issues">问题反馈</a></p>
 
-## 0.2.0 有什么新东西
+## 开始使用
 
-- **漫画海报墙**。首次打开时，点击或拖动海报探索书库、阅读器和首页，点开实机界面后继续设置。随时可从「帮助 → 开始引导…」重看。
+- **漫画海报墙**。在斜角瀑布流中横向浏览 36 张正式卷册封面，点击可展开。用书库、阅读器和首页标签查看对应的实机截图。随时可从「帮助 → 开始引导…」重看。
 - **局域网传书**。在 Mac 菜单栏里选择「文件 → 局域网传书…」。同一局域网的手机扫码或用电脑浏览器打开链接，上传后在 Mac 确认入库。
 - **逐页想法与阅读统计**。从页面菜单或工具栏记录当前页的想法。在作品详情查看阅读统计，从首页找回上次的进度。
 - **五种界面语言**。「设置 → 通用」支持简体中文、繁體中文、English、日本語、한국어和跟随系统。
@@ -25,7 +25,7 @@
   </tr>
 </table>
 
-海报墙封面来源为 VIZ Media 出版页上的[《航海王》第 1 卷](https://www.viz.com/manga-books/manga/one-piece-volume-1-0/product/139)、[《龙珠》第 1 卷](https://www.viz.com/manga-books/manga/dragon-ball-volume-1-0/product/104)和[《电锯人》第 1 卷](https://www.viz.com/manga-books/manga/chainsaw-man-volume-1-0/product/6419/paperback)。
+海报墙使用 VIZ Media 出版页上的卷册封面。完整的 36 张封面与出版页见[封面清单](BOOM/PosterCatalog.json)。
 
 ## 书库与阅读
 
@@ -36,11 +36,11 @@
 
 ## 安装
 
-1. 下载 [BOOM! 0.2.0 macOS 安装包](https://github.com/Wusshilan/BOOM/releases/download/v0.2.0/BOOM-0.2.0-macOS-arm64.dmg)。
+1. 下载 [BOOM! 0.2.1 macOS 安装包](https://github.com/Wusshilan/BOOM/releases/download/v0.2.1/BOOM-0.2.1-macOS-arm64.dmg)。
 2. 打开 DMG，将 BOOM! 拖到「应用程序」。
 3. 打开 BOOM!，探索海报墙后设置默认读法。导入本地漫画，或稍后再添加。
 
-安装包采用临时签名，未经 Apple 公证。首次打开时 macOS 可能提示验证开发者。安装包校验值见 [v0.2.0 发布说明](https://github.com/Wusshilan/BOOM/releases/tag/v0.2.0)。
+安装包采用临时签名，未经 Apple 公证。首次打开时 macOS 可能提示验证开发者。安装包校验值见 [v0.2.1 发布说明](https://github.com/Wusshilan/BOOM/releases/tag/v0.2.1)。
 
 ## 从源码运行
 

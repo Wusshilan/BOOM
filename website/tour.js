@@ -1,15 +1,16 @@
 const wall = document.querySelector('[data-tour]')
-const stage = wall.querySelector('.poster-stage')
-const tablist = wall.querySelector('.poster-tabs')
-const tabs = [...tablist.querySelectorAll('.poster')]
+const scroller = wall.querySelector('.poster-scroll')
+const browse = wall.querySelector('.poster-browse')
+const tablist = wall.querySelector('.tour-tabs')
+const tabs = [...tablist.querySelectorAll('a')]
 const panels = tabs.map(tab => document.querySelector(tab.hash))
 const preview = wall.querySelector('dialog')
 const previewImage = preview.querySelector('img')
+const source = preview.querySelector('.cover-source')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
-let selected = 0
 
-function showPoster(index, focus = false) {
-  selected = (index + tabs.length) % tabs.length
+function showFeature(index, focus = false) {
+  const selected = (index + tabs.length) % tabs.length
   tabs.forEach((tab, i) => {
     tab.setAttribute('aria-selected', i === selected)
     tab.tabIndex = i === selected ? 0 : -1
@@ -27,61 +28,73 @@ tabs.forEach((tab, index) => {
   panel.setAttribute('aria-labelledby', tab.id)
   tab.addEventListener('click', event => {
     event.preventDefault()
-    showPoster(index, true)
+    showFeature(index, true)
   })
   tab.addEventListener('keydown', event => {
     const destinations = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }
     if (!(event.key in destinations)) return
     event.preventDefault()
-    showPoster(destinations[event.key], true)
-  })
-  tab.addEventListener('pointermove', event => {
-    if (reduceMotion.matches || event.pointerType !== 'mouse') return
-    const frame = tab.getBoundingClientRect()
-    tab.style.setProperty('--tilt-x', ((0.5 - (event.clientY - frame.top) / frame.height) * 12) + 'deg')
-    tab.style.setProperty('--tilt-y', (((event.clientX - frame.left) / frame.width - 0.5) * 16) + 'deg')
-  })
-  tab.addEventListener('pointerleave', () => {
-    tab.style.removeProperty('--tilt-x')
-    tab.style.removeProperty('--tilt-y')
+    showFeature(destinations[event.key], true)
   })
 })
 
-stage.addEventListener('dragstart', event => event.preventDefault())
+function browseCovers(direction) {
+  scroller.scrollBy({ left: scroller.clientWidth * 0.72 * direction, behavior: reduceMotion.matches ? 'instant' : 'smooth' })
+}
+
+for (const button of browse.querySelectorAll('button')) {
+  button.addEventListener('click', () => browseCovers(Number(button.dataset.browse)))
+}
+scroller.addEventListener('keydown', event => {
+  if (event.target !== scroller || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+  event.preventDefault()
+  browseCovers(event.key === 'ArrowLeft' ? -1 : 1)
+})
+browse.hidden = false
 
 let drag
-let dragged = false
-stage.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0) return
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
-  dragged = false
+let suppressClick = false
+scroller.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.pointerType !== 'mouse' || event.button !== 0) return
+  drag = { id: event.pointerId, startX: event.clientX, left: scroller.scrollLeft, moved: false }
+  suppressClick = false
 })
-window.addEventListener('pointerup', event => {
+window.addEventListener('pointermove', event => {
   if (drag?.id !== event.pointerId) return
-  const dx = event.clientX - drag.x
-  const dy = event.clientY - drag.y
-  drag = undefined
-  if (Math.abs(dx) < 32 || Math.abs(dx) <= Math.abs(dy)) return
-  dragged = true
-  showPoster(selected + (dx < 0 ? 1 : -1), tabs.includes(document.activeElement))
+  const distance = event.clientX - drag.startX
+  if (!drag.moved && Math.abs(distance) < 12) return
+  drag.moved = true
+  scroller.classList.add('is-dragging')
+  scroller.scrollLeft = drag.left - distance
 })
-window.addEventListener('pointercancel', () => { drag = undefined })
-stage.addEventListener('click', event => {
-  if (!dragged || event.detail === 0) return
-  dragged = false
+function finishDrag(event) {
+  if (drag?.id !== event.pointerId) return
+  suppressClick = drag.moved
+  drag = undefined
+  scroller.classList.remove('is-dragging')
+}
+window.addEventListener('pointerup', finishDrag)
+window.addEventListener('pointercancel', finishDrag)
+scroller.addEventListener('click', event => {
+  if (!suppressClick || event.detail === 0) return
+  suppressClick = false
   event.preventDefault()
   event.stopPropagation()
 }, { capture: true })
 
-for (const link of wall.querySelectorAll('[data-preview]')) {
+for (const link of wall.querySelectorAll('[data-preview], [data-cover]')) {
   link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || typeof preview.showModal !== 'function') return
     event.preventDefault()
-    previewImage.src = link.href
-    previewImage.alt = link.textContent.replace('↗', '').trim()
+    const cover = link.hasAttribute('data-cover') ? link.querySelector('img') : null
+    preview.classList.toggle('is-cover', Boolean(cover))
+    previewImage.src = cover ? cover.src : link.href
+    previewImage.alt = cover ? cover.alt : link.getAttribute('aria-label')
+    source.hidden = !cover
+    if (cover) source.href = link.href
     preview.showModal()
   })
 }
 
 const initial = panels.findIndex(panel => '#' + panel.id === location.hash)
-showPoster(Math.max(0, initial))
+showFeature(Math.max(0, initial))

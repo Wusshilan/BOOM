@@ -3684,6 +3684,35 @@
         }
       }
     },
+    "向右浏览海报": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse covers right"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向右瀏覽海報"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右に移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른쪽 표지 보기"
+          }
+        }
+      }
+    },
     "向左或向右翻页": {
       "extractionState": "manual",
       "localizations": {
@@ -3709,6 +3738,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "向左或向右翻頁"
+          }
+        }
+      }
+    },
+    "向左浏览海报": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse covers left"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向左瀏覽海報"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左に移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼쪽 표지 보기"
           }
         }
       }
@@ -6319,6 +6377,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖動條目調整閱讀順序"
+          }
+        }
+      }
+    },
+    "拖动海报墙浏览封面，点开喜欢的漫画，再看看 BOOM! 的实机界面。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the poster wall to browse covers, open a favorite, and preview BOOM! screens."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖曳海報牆瀏覽封面，點開喜歡的漫畫，再看看 BOOM! 的實機介面。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表紙の壁をドラッグして漫画を選び、BOOM! の実際の画面も見てみましょう。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "포스터 벽을 끌어 표지를 둘러보고, 마음에 드는 만화와 BOOM!의 실제 화면을 열어 보세요."
           }
         }
       }
