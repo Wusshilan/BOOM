@@ -297,12 +297,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .package-link svg { position: absolute; top: 12px; right: 12px; width: 39px; height: 39px; padding: 8px; border: 1px solid #ffffff50; border-radius: 50%; }
 .package-android .package-link svg { top: 50%; transform: translateY(-50%); }
 .package-link:hover svg { background: #fff8eb; color: #1c1c1b; }
-.download-repository { grid-column: 1 / -1; border-top: 1px solid #ffffff21; }
-.download-repository a { display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 52px; padding: 10px 16px; color: #e1dfd9; font-size: 14px; font-weight: 620; }
-.download-repository a:hover { background: #ffffff0b; color: #fff; }
-.download-repository a:focus-visible { outline-offset: -4px; }
-.download-repository .github-icon { width: 17px; height: 17px; }
-.download-repository a span { color: #bfbeb9; }
+.download-link-row { grid-column: 1 / -1; border-top: 1px solid #ffffff21; }
+.download-link-row a { display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 52px; padding: 10px 16px; color: #e1dfd9; font-size: 14px; font-weight: 620; }
+.download-link-row a:hover { background: #ffffff0b; color: #fff; }
+.download-link-row a:focus-visible { outline-offset: -4px; }
+.download-link-row svg { width: 17px; height: 17px; flex-shrink: 0; }
+.download-link-row a span { color: #bfbeb9; }
 .footer-bottom a { flex-shrink: 0; }
 
 @media (max-width: 480px) {
