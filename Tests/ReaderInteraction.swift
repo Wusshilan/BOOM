@@ -29,35 +29,54 @@ struct ReaderInteractionTests {
         }
 
         var closePinch = ReaderClosePinch()
-        let spreadFingers: [AnyHashable: CGPoint] = [1: CGPoint(x: 0.2, y: 0.1), 2: CGPoint(x: 0.8, y: 0.1), 3: CGPoint(x: 0.5, y: 0.5)]
-        let gathered = spreadFingers.mapValues { CGPoint(x: 0.5 + ($0.x - 0.5) * 0.55, y: 0.25 + ($0.y - 0.25) * 0.55) }
-        let translated = spreadFingers.mapValues { CGPoint(x: $0.x + 0.1, y: $0.y + 0.1) }
-        precondition(!closePinch.update(spreadFingers.filter { $0.key != AnyHashable(3) }))
-        precondition(!closePinch.isTracking)
-        precondition(!closePinch.update(spreadFingers) && closePinch.isTracking)
-        precondition(!closePinch.update(translated))
-        precondition(closePinch.update(gathered) && !closePinch.isTracking)
-        precondition(!closePinch.update(gathered))
-        precondition(!closePinch.update([:]))
-        precondition(!closePinch.update(spreadFingers.merging([4: .zero]) { first, _ in first }))
-        precondition(!closePinch.update(gathered) && !closePinch.isTracking)
-        precondition(!closePinch.update([:]))
-        precondition(!closePinch.update(spreadFingers))
-        precondition(!closePinch.update(gathered.filter { $0.key != AnyHashable(3) }))
-        precondition(!closePinch.update(gathered) && !closePinch.isTracking)
+        closePinch.begin(eligible: true)
+        precondition(closePinch.update(magnification: -0.1) && !closePinch.shouldClose)
+        precondition(closePinch.update(magnification: -0.15) && closePinch.shouldClose)
+        closePinch.cancel()
+        precondition(!closePinch.update(magnification: -0.3))
+        closePinch.begin(eligible: false)
+        precondition(!closePinch.update(magnification: -0.3))
+        closePinch.begin(eligible: true)
+        precondition(!closePinch.update(magnification: 0.1))
+        precondition(!closePinch.update(magnification: -0.4))
+        closePinch.begin(eligible: true)
+        closePinch.cancel()
+        precondition(!closePinch.update(magnification: -0.3))
 
         let windowSize = CGSize(width: 800, height: 600)
-        let drag = ReaderCurlGeometry.travel(progress: 0.4, span: 1000, crossSpan: 600,
+        let direct = ReaderTurnGesture(span: 1000, fromTrackpad: false, singleCurl: true)
+        let drag = ReaderCurlGeometry.travel(progress: direct.fraction(400), span: 1000, crossSpan: 600,
                                              spread: false, corner: 1, crossTravel: 70)
         precondition(drag == CGSize(width: 400, height: -70))
         let reverse = ReaderCurlGeometry.travel(progress: 0.3, span: 1000, crossSpan: 600,
                                                 spread: true, corner: 1, crossTravel: -45)
         precondition(reverse == CGSize(width: 300, height: 45))
         for spread in [false, true] {
+            let gesture = ReaderTurnGesture(span: 1000, fromTrackpad: false, singleCurl: !spread)
+            for distance: CGFloat in [0, 6, 100, 600, 790, 920, 1000, 850, 30, 0] {
+                let travel = ReaderCurlGeometry.travel(progress: gesture.fraction(distance), span: 1000,
+                                                       crossSpan: 600, spread: spread, corner: 0, crossTravel: 10)
+                precondition(abs(travel.width - distance) < 0.001, "The tip must track the full stroke and reversal")
+            }
             let end = ReaderCurlGeometry.travel(progress: 1, span: 1000, crossSpan: 600,
                                                 spread: spread, corner: 1, crossTravel: 70)
             precondition(end.height == 0 && end.width == (spread ? 1000 : 2000))
         }
+        let widePad = ReaderTurnGesture(span: 1600, fromTrackpad: true, singleCurl: false)
+        let narrowPad = ReaderTurnGesture(span: 800, fromTrackpad: true, singleCurl: false)
+        precondition(widePad.fraction(160) == narrowPad.fraction(160))
+        precondition(widePad.fraction(-40) == 0 && widePad.fraction(2000) == 1)
+        precondition(!ReaderTurnGesture.commits(distance: 55, speed: 30, dragSpan: 800))
+        precondition(ReaderTurnGesture.commits(distance: 45, speed: 650, dragSpan: 800))
+        precondition(ReaderTurnGesture.commits(distance: 220, speed: 0, dragSpan: 800))
+        precondition(!ReaderTurnGesture.commits(distance: 300, speed: -400, dragSpan: 800))
+        precondition(!ReaderTurnGesture.commits(distance: 80, speed: -400))
+        var velocity = ReaderTurnVelocity()
+        velocity.reset(at: 1)
+        velocity.record(24, at: 1.016)
+        precondition(velocity.value(at: 1.020) > 560)
+        velocity.record(-8, at: 1.032)
+        precondition(velocity.value(at: 1.032) < -220 && velocity.value(at: 1.20) == 0)
         precondition(ReaderHoldDragAxis.resolve(x: 5, y: 3) == nil)
         precondition(ReaderHoldDragAxis.resolve(x: 30, y: 28) == nil)
         precondition(ReaderHoldDragAxis.resolve(x: -30, y: 10) == .progress)
@@ -155,12 +174,18 @@ struct ReaderInteractionTests {
         precondition(!firstTap.pairs(with: ReaderTap(point: .zero, time: 10.25), within: 0.5))
 
         var distances = [CGFloat]()
+        var crossDistances = [CGFloat]()
+        var crossReleases = [CGFloat]()
         var releases = [CGFloat]()
         var cancellations = 0
         view.events?.swipe = { gesture in
             switch gesture {
-            case let .changed(distance): distances.append(distance)
-            case let .ended(distance, _): releases.append(distance)
+            case let .changed(distance, cross):
+                distances.append(distance)
+                crossDistances.append(cross)
+            case let .ended(distance, cross, _):
+                releases.append(distance)
+                crossReleases.append(cross)
             case .cancelled: cancellations += 1
             }
             return true
@@ -177,13 +202,14 @@ struct ReaderInteractionTests {
             return NSEvent(cgEvent: event)!
         }
         events.removeAll()
-        view.scrollWheel(with: trackpad(.began, x: -8))
+        view.scrollWheel(with: trackpad(.began, x: -8, y: 2))
         precondition(distances == [-8] && events.isEmpty)
-        view.scrollWheel(with: trackpad(.changed, x: -24))
-        view.scrollWheel(with: trackpad(.changed, x: 5))
-        view.scrollWheel(with: trackpad(.ended))
+        view.scrollWheel(with: trackpad(.changed, x: -24, y: 4))
+        view.scrollWheel(with: trackpad(.changed, x: 5, y: -3))
+        view.scrollWheel(with: trackpad(.ended, y: 2))
         view.scrollWheel(with: trackpad(x: -70, momentum: .begin))
         precondition(distances == [-8, -32, -27] && releases.count == 1 && events.isEmpty)
+        precondition(crossDistances == [2, 6, 3] && crossReleases == [5])
         view.scrollWheel(with: trackpad(.began, x: 12))
         view.scrollWheel(with: trackpad(.cancelled))
         precondition(distances.last == 12 && cancellations == 1 && releases.count == 1)
@@ -210,12 +236,26 @@ struct ReaderInteractionTests {
 
         // A following swipe can complete before its target page is ready to animate.
         view.events?.swipe = { gesture in
-            if case let .ended(distance, _) = gesture { releases.append(distance); return true }
+            if case let .ended(distance, _, _) = gesture { releases.append(distance); return true }
             return false
         }
         view.scrollWheel(with: trackpad(.began, x: 6))
         view.scrollWheel(with: trackpad(.ended))
         precondition(releases.last == 6 && releases.count == 5)
+
+        var wheelTurns = 0
+        view.events?.panOrTurn = { _, crossed in if crossed { wheelTurns += 1 } }
+        view.scrollWheel(with: trackpad(.began, x: -80))
+        view.scrollWheel(with: trackpad(.cancelled))
+        precondition(wheelTurns == 0 && releases.count == 5, "A cancelled swipe must not trigger the wheel fallback")
+        view.scrollWheel(with: trackpad(x: 70))
+        precondition(wheelTurns == 1, "A physical wheel should still flip at its threshold")
+
+        view.scrollWheel(with: trackpad(.began, x: 70))
+        view.events?.generation += 1
+        view.scrollWheel(with: trackpad(.changed, x: 10))
+        view.scrollWheel(with: trackpad(.ended))
+        precondition(releases.count == 5, "A resize or focus change must discard the rest of the swipe")
 
         var bookmarkPulls = 0
         var thoughtPulls = 0
@@ -260,7 +300,7 @@ struct ReaderInteractionTests {
 
         view.events?.verticalTurning = true
         view.events?.swipe = { gesture in
-            if case let .ended(distance, _) = gesture { releases.append(distance) }
+            if case let .ended(distance, _, _) = gesture { releases.append(distance) }
             return true
         }
         for distance: Int32 in [-30, 30] {

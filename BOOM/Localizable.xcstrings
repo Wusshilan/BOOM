@@ -465,31 +465,31 @@
         }
       }
     },
-    "三指捏合关闭漫画": {
+    "双指捏合关闭漫画": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Three-Finger Pinch to Close Comic"
+            "value": "Two-Finger Pinch to Close Comic"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "3本指でピンチして漫画を閉じる"
+            "value": "2本指でピンチして漫画を閉じる"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "세 손가락 오므려 만화 닫기"
+            "value": "두 손가락 오므려 만화 닫기"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "三指捏合關閉漫畫"
+            "value": "雙指捏合關閉漫畫"
           }
         }
       }
@@ -1625,31 +1625,31 @@
         }
       }
     },
-    "从书库移除…": {
+    "从书库移除": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove from Library…"
+            "value": "Remove from Library"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリから削除…"
+            "value": "ライブラリから削除"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라이브러리에서 제거…"
+            "value": "라이브러리에서 제거"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從書庫移除…"
+            "value": "從書庫移除"
           }
         }
       }
@@ -1683,60 +1683,31 @@
         }
       }
     },
-    "从云添加…": {
+    "从云追加卷册": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add from Cloud…"
+            "value": "Add Volumes from Cloud"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "クラウドから追加…"
+            "value": "クラウドから巻を追加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클라우드에서 추가…"
+            "value": "클라우드에서 권 추가"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從雲加入…"
-          }
-        }
-      }
-    },
-    "从云追加卷册…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Volumes from Cloud…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クラウドから巻を追加…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "클라우드에서 권 추가…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "從雲追加卷冊…"
+            "value": "從雲追加卷冊"
           }
         }
       }
@@ -1828,60 +1799,60 @@
         }
       }
     },
-    "从本机添加…": {
+    "从本机添加": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add Local Files…"
+            "value": "Add Local Files"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルから追加…"
+            "value": "ローカルから追加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 파일 추가…"
+            "value": "로컬 파일 추가"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從本機加入…"
+            "value": "從本機加入"
           }
         }
       }
     },
-    "从本机追加卷册…": {
+    "从本机追加卷册": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add Local Volumes…"
+            "value": "Add Local Volumes"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルから巻を追加…"
+            "value": "ローカルから巻を追加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬에서 권 추가…"
+            "value": "로컬에서 권 추가"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從本機追加卷冊…"
+            "value": "從本機追加卷冊"
           }
         }
       }
@@ -4699,31 +4670,31 @@
         }
       }
     },
-    "导入文件夹或文件…": {
+    "导入文件夹或文件": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import Folders or Files…"
+            "value": "Import Folders or Files"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダまたはファイルを読み込む…"
+            "value": "フォルダまたはファイルを読み込む"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "폴더 또는 파일 가져오기…"
+            "value": "폴더 또는 파일 가져오기"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "導入資料夾或檔案…"
+            "value": "導入資料夾或檔案"
           }
         }
       }
@@ -5043,35 +5014,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "區域網路傳書"
-          }
-        }
-      }
-    },
-    "局域网传书…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transfer over Local Network…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ローカルネットワークで転送…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "로컬 네트워크로 전송…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "區域網路傳書…"
           }
         }
       }
@@ -5714,31 +5656,31 @@
         }
       }
     },
-    "开始引导…": {
+    "开始引导": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show Introduction…"
+            "value": "Show Introduction"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ガイドを表示…"
+            "value": "ガイドを表示"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작 안내 보기…"
+            "value": "시작 안내 보기"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開始引導…"
+            "value": "開始引導"
           }
         }
       }
@@ -7048,35 +6990,6 @@
         }
       }
     },
-    "断开…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnect…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接続解除…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연결 해제…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "斷開…"
-          }
-        }
-      }
-    },
     "断开云盘连接？": {
       "extractionState": "manual",
       "localizations": {
@@ -7715,60 +7628,60 @@
         }
       }
     },
-    "更改书库文件夹…": {
+    "更改书库文件夹": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change Library Folder…"
+            "value": "Change Library Folder"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリフォルダを変更…"
+            "value": "ライブラリフォルダを変更"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라이브러리 폴더 변경…"
+            "value": "라이브러리 폴더 변경"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "更改書庫資料夾…"
+            "value": "更改書庫資料夾"
           }
         }
       }
     },
-    "更新密码…": {
+    "更新密码": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update Password…"
+            "value": "Update Password"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "パスワードを更新…"
+            "value": "パスワードを更新"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "암호 업데이트…"
+            "value": "암호 업데이트"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "更新密碼…"
+            "value": "更新密碼"
           }
         }
       }
@@ -8527,31 +8440,31 @@
         }
       }
     },
-    "正在开启传书…": {
+    "正在开启传书": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starting transfer service…"
+            "value": "Starting transfer service"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "転送サービスを起動中…"
+            "value": "転送サービスを起動中"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전송 서비스 시작 중…"
+            "value": "전송 서비스 시작 중"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在開啓傳書…"
+            "value": "正在開啓傳書"
           }
         }
       }
@@ -8846,31 +8759,31 @@
         }
       }
     },
-    "添加 WebDAV…": {
+    "添加 WebDAV": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add WebDAV…"
+            "value": "Add WebDAV"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "WebDAVを追加…"
+            "value": "WebDAVを追加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "WebDAV 추가…"
+            "value": "WebDAV 추가"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "加入 WebDAV…"
+            "value": "加入 WebDAV"
           }
         }
       }
@@ -10064,35 +9977,6 @@
         }
       }
     },
-    "管理分组…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manage Groups…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "グループを管理…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "그룹 관리…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理分組…"
-          }
-        }
-      }
-    },
     "米白": {
       "extractionState": "manual",
       "localizations": {
@@ -11137,60 +11021,31 @@
         }
       }
     },
-    "设置…": {
+    "设置书库文件夹": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings…"
+            "value": "Set Library Folder"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定…"
+            "value": "ライブラリフォルダを設定"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정…"
+            "value": "라이브러리 폴더 설정"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定…"
-          }
-        }
-      }
-    },
-    "设置书库文件夹…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set Library Folder…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ライブラリフォルダを設定…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "라이브러리 폴더 설정…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "設定書庫資料夾…"
+            "value": "設定書庫資料夾"
           }
         }
       }
@@ -12239,35 +12094,6 @@
         }
       }
     },
-    "连接 WebDAV…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect WebDAV…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WebDAVに接続…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WebDAV 연결…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連接 WebDAV…"
-          }
-        }
-      }
-    },
     "连接后可在「添加漫画」中选择「从云添加」。": {
       "extractionState": "manual",
       "localizations": {
@@ -12326,31 +12152,31 @@
         }
       }
     },
-    "追加…": {
+    "追加": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add…"
+            "value": "Add"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加…"
+            "value": "追加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가…"
+            "value": "추가"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加…"
+            "value": "追加"
           }
         }
       }
@@ -12558,31 +12384,31 @@
         }
       }
     },
-    "选择文件或文件夹…": {
+    "选择文件或文件夹": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Files or Folders…"
+            "value": "Choose Files or Folders"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルまたはフォルダを選択…"
+            "value": "ファイルまたはフォルダを選択"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일 또는 폴더 선택…"
+            "value": "파일 또는 폴더 선택"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇檔案或資料夾…"
+            "value": "選擇檔案或資料夾"
           }
         }
       }
@@ -12728,35 +12554,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新定位"
-          }
-        }
-      }
-    },
-    "重新定位…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locate File…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ファイルを探す…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일 찾기…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新定位…"
           }
         }
       }

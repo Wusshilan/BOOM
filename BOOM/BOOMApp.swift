@@ -48,21 +48,21 @@ struct BOOMApp: App {
         .defaultSize(width: 1160, height: 790)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button(AppText.string("从本机添加…", locale: language.locale)) { store.choose() }.keyboardShortcut("o")
+                Button(AppText.string("从本机添加", locale: language.locale)) { store.choose() }.keyboardShortcut("o")
                     .disabled(store.busy || store.panel != nil)
-                Button(AppText.string("设置书库文件夹…", locale: language.locale)) { store.chooseLibraryFolder() }
+                Button(AppText.string("设置书库文件夹", locale: language.locale)) { store.chooseLibraryFolder() }
                     .disabled(store.busy || store.panel != nil)
-                Button(AppText.string("从云添加…", locale: language.locale)) { store.panel = .cloudImport(nil) }
+                Button(AppText.string("从云添加", locale: language.locale)) { store.panel = .cloudImport(nil) }
                     .disabled(store.busy || store.panel != nil)
-                Button(AppText.string("局域网传书…", locale: language.locale)) { store.panel = .localTransfer }
+                Button(AppText.string("局域网传书", locale: language.locale)) { store.panel = .localTransfer }
                     .disabled(store.busy || store.panel != nil)
             }
             CommandGroup(replacing: .appSettings) {
-                Button(AppText.string("设置…", locale: language.locale)) { store.panel = .settings }.keyboardShortcut(",")
+                Button(AppText.string("设置", locale: language.locale)) { store.panel = .settings }.keyboardShortcut(",")
                     .disabled(store.busy || store.panel != nil)
             }
             CommandGroup(after: .help) {
-                Button(AppText.string("开始引导…", locale: language.locale)) { store.panel = .onboarding }
+                Button(AppText.string("开始引导", locale: language.locale)) { store.panel = .onboarding }
                     .disabled(store.busy || store.panel != nil || store.reading != nil)
             }
             CommandMenu(AppText.string("导航", locale: language.locale)) {
@@ -90,22 +90,61 @@ struct MainView: View {
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @AppStorage("appTheme") private var theme = AppTheme.system
     @State private var targeted = false
+    @State private var readerDismissal: CGFloat = 0
+    @State private var readerCloseAnimation: UUID?
     private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     var body: some View {
         @Bindable var store = store
         let readingLocation = store.reading.flatMap { store.shelf.locate($0) }
         ZStack {
-            Group {
+            ZStack {
+                if readingLocation == nil || readerDismissal > 0 {
+                    InterfaceScale { BrowserView() }
+                        .scaleEffect(reduceMotion ? 1 : (readingLocation == nil ? 1 : 0.97 + 0.03 * readerDismissal))
+                        .overlay { Color.black.opacity(readingLocation == nil ? 0 : 0.22 * (1 - readerDismissal)) }
+                        .allowsHitTesting(readingLocation == nil)
+                        .accessibilityHidden(readingLocation != nil)
+                }
                 if let at = readingLocation {
                     let book = store.shelf.books[at.book]
-                    ReaderView(book: book, volume: book.volumes[at.volume])
-                        .id(book.id)
-                } else {
-                    InterfaceScale { BrowserView() }
-                        .ignoresSafeArea(.container, edges: .top)
+                    let volume = book.volumes[at.volume]
+                    ReaderView(book: book, volume: volume, pinchCloseProgress: { progress in
+                        guard store.reading == volume.id, readerCloseAnimation == nil, !reduceMotion else { return }
+                        if progress == 0 {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) { readerDismissal = 0 }
+                        } else {
+                            readerDismissal = progress
+                        }
+                    }, pinchClose: {
+                        guard store.reading == volume.id, readerCloseAnimation == nil else { return }
+                        if reduceMotion {
+                            withAnimation(.easeOut(duration: 0.16)) { store.closeReader() }
+                        } else {
+                            let animation = UUID()
+                            readerCloseAnimation = animation
+                            withAnimation(.smooth(duration: 0.32), completionCriteria: .logicallyComplete) {
+                                readerDismissal = 1
+                            } completion: {
+                                guard readerCloseAnimation == animation else { return }
+                                readerCloseAnimation = nil
+                                readerDismissal = 0
+                                if store.reading == volume.id { store.closeReader() }
+                            }
+                        }
+                    })
+                    .id(book.id)
+                    .clipShape(.rect(cornerRadius: 28 * readerDismissal))
+                    .scaleEffect(1 - 0.52 * readerDismissal)
+                    .offset(y: 72 * readerDismissal)
+                    .shadow(color: .black.opacity(0.34 * readerDismissal), radius: 32 * readerDismissal, y: 14)
+                    .opacity(1 - pow(readerDismissal, 4))
+                    .transition(reduceMotion ? .opacity : .identity)
+                    .zIndex(1)
                 }
             }
+            // Include the title bar in the reader's dismissal clip as well as its content.
+            .ignoresSafeArea(.container, edges: .top)
             .disabled(store.panel != nil || store.busy)
             .accessibilityHidden(store.panel != nil || store.busy)
             ZStack {
@@ -163,6 +202,10 @@ struct MainView: View {
         }
         .onChange(of: icon, initial: true) { _, selected in
             NSApp.applicationIconImage = selected.dockImage
+        }
+        .onChange(of: store.reading) {
+            readerCloseAnimation = nil
+            readerDismissal = 0
         }
         .preferredColorScheme(store.reading != nil || theme == .system ? nil : theme == .dark ? .dark : .light)
         .tint(.boom)

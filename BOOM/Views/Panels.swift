@@ -50,9 +50,12 @@ struct PanelTitle: View {
     @Environment(Library.self) private var store
     let title: String
     var bookInfo: BookInfo?
-    init(_ title: String, bookInfo: BookInfo? = nil) {
+    var showsCloseButton: Bool
+
+    init(_ title: String, bookInfo: BookInfo? = nil, showsCloseButton: Bool = true) {
         self.title = title
         self.bookInfo = bookInfo
+        self.showsCloseButton = showsCloseButton
     }
 
     var body: some View {
@@ -63,8 +66,10 @@ struct PanelTitle: View {
                 Text(LocalizedStringKey(title)).miFont(19, .semibold).lineLimit(1)
             }
             Spacer()
-            Button { store.panel = nil } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).frame(width: 22, height: 22) }
-                .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("关闭")
+            if showsCloseButton {
+                Button { store.panel = nil } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).frame(width: 22, height: 22) }
+                    .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("关闭")
+            }
         }
     }
 }

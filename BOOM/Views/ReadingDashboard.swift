@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ReadingDashboard: View {
     @Environment(Library.self) private var store
+    @Environment(\.isEnabled) private var isEnabled
     @State private var period: ReadingPeriod = .month
     @State private var filter: ReadingAnalytics.Filter?
     @State private var recordLimit = 6
@@ -42,8 +43,8 @@ struct ReadingDashboard: View {
 
     private func details(_ summary: ReadingAnalytics.PeriodSummary, analytics: ReadingAnalytics) -> some View {
         VStack(alignment: .leading, spacing: 21) {
-            if summary.seconds > 0 { habits(summary) }
-            if !summary.works.isEmpty { ranking(summary.works) }
+            if summary.seconds > 0 { habits(summary).browserEdgeBlur() }
+            if !summary.works.isEmpty { ranking(summary.works).browserEdgeBlur() }
             activity(analytics).id(BrowserAnchor.activity)
         }
     }
@@ -55,7 +56,9 @@ struct ReadingDashboard: View {
                 Spacer(minLength: 6)
                 ReaderSegments(label: "统计范围", selection: $period, options: ReadingPeriod.allCases.map {
                     ($0, $0.rawValue)
-                }, compact: true).fixedSize()
+                }, compact: true, keepsEnabledAppearance: true)
+                    .fixedSize()
+                    .allowsHitTesting(isEnabled)
             }
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -67,21 +70,22 @@ struct ReadingDashboard: View {
                             .miFont(11, .medium).foregroundStyle(.secondary)
                             .help("按本期已经过的日数对比上期，上期同期阅读 \(Reading.duration(previous))")
                     }
-                }
+                }.browserEdgeBlur()
                 if summary.seconds > 0 {
                     ReadingTrend(buckets: summary.trend, monthly: period == .year) { bucket in
                         select(period == .year ? .month(bucket.id) : .day(bucket.id), scroll: true)
                     }.id(period)
                 }
-                Divider()
+                Divider().browserEdgeBlur()
                 HStack(alignment: .top, spacing: 8) {
                     metric("阅读天数", "\(summary.activeDays) 天")
                     metric("读过的作品", "\(summary.works.count) 部")
                     metric("读完卷／话", "\(summary.finished)")
                         .help("统计实际读完的次数，包含重读")
-                }
+                }.browserEdgeBlur()
                 if summary.seconds == 0 && summary.finished == 0 {
                     Text("\(period.rawValue)还没有阅读记录").miFont(11).foregroundStyle(.secondary)
+                        .browserEdgeBlur()
                 }
             }.dashboardSurface(Color.boom.opacity(0.045))
         }
@@ -187,7 +191,7 @@ struct ReadingDashboard: View {
                 Spacer()
                 Button("查看全年") { store.panel = .history(nil) }.buttonStyle(.link).miFont(11)
             }
-            Divider()
+            Divider().browserEdgeBlur()
             HStack(alignment: .bottom, spacing: 14) {
                 Heatmap(totals: analytics.dailySeconds, weeks: 12, selected: selectedDay) { day in
                     select(selectedDay == day ? nil : .day(day))
@@ -201,19 +205,19 @@ struct ReadingDashboard: View {
                     }.accessibilityHidden(true).help("颜色越深，阅读时长越长")
                 }
                 Spacer(minLength: 0)
-            }
-            Divider()
+            }.browserEdgeBlur()
+            Divider().browserEdgeBlur()
             HStack {
                 DashboardHeading("阅读记录")
                 Spacer(minLength: 4)
                 if filter != nil { Button("清除筛选") { select(nil) }.buttonStyle(.link).miFont(11) }
             }
             if let filter {
-                Text(filterTitle(filter)).miFont(12, .medium).foregroundStyle(.secondary).lineLimit(2)
+                Text(filterTitle(filter)).miFont(12, .medium).foregroundStyle(.secondary).lineLimit(2).browserEdgeBlur()
             }
             if visible.isEmpty {
                 Text(filter == nil ? "还没有阅读记录" : "所选范围内没有阅读记录")
-                    .miFont(12).foregroundStyle(.secondary)
+                    .miFont(12).foregroundStyle(.secondary).browserEdgeBlur()
             }
             ForEach(visible, id: \.day) { group in
                 VStack(alignment: .leading, spacing: 4) {
@@ -223,7 +227,7 @@ struct ReadingDashboard: View {
                         Spacer(minLength: 4)
                         Text(Reading.duration(analytics.seconds(on: group.day, matching: filter)))
                             .miFont(11).foregroundStyle(.secondary).help("所选范围内当日的阅读时长")
-                    }
+                    }.browserEdgeBlur()
                     ForEach(group.readings) { ReadingRow(reading: $0) }
                 }
             }
@@ -278,7 +282,7 @@ private struct ReadingTrend: View {
                 Text("阅读趋势").miFont(12, .semibold).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(monthly ? "按月" : "按天").miFont(11).foregroundStyle(.secondary)
-            }
+            }.browserEdgeBlur()
             GeometryReader { geometry in
                 let barWidth = min(26, max(3, (geometry.size.width - 44) * 0.70 / CGFloat(buckets.count)))
                 Chart {
@@ -317,15 +321,16 @@ private struct ReadingTrend: View {
                         }
                     }
                 }
-            }.frame(height: 124)
+            }.frame(height: 124).browserEdgeBlur()
             HStack(spacing: 8) {
                 if let selectedBucket {
                     Text("\(selectedBucket.id) · \(Reading.duration(selectedBucket.seconds))")
-                        .miFont(11, .medium).foregroundStyle(.secondary)
+                        .miFont(11, .medium).foregroundStyle(.secondary).browserEdgeBlur()
                     Spacer(minLength: 0)
                     Button("查看记录") { review(selectedBucket) }.buttonStyle(.link).miFont(11).fixedSize()
                 } else {
-                    Text("点选一\(monthly ? "月" : "天")可查看阅读记录").miFont(11).foregroundStyle(.secondary)
+                    Text("点选一\(monthly ? "月" : "天")可查看阅读记录").miFont(11)
+                        .foregroundStyle(.secondary).browserEdgeBlur()
                 }
             }.frame(minHeight: 18, alignment: .leading)
         }

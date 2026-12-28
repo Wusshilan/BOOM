@@ -21,11 +21,13 @@ struct ReaderButton: View {
     let icon: String
     let title: String
     var selected = false
+    var motion: ReaderToolbarMotion? = nil
+    var pressOffset: CGFloat = 0
     var action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        Button(action: action) {
+        ReaderToolbarButton(motion: motion, pressOffset: pressOffset, action: action) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
@@ -34,7 +36,6 @@ struct ReaderButton: View {
                 .background(selected ? Color.boom : Color.clear, in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(ReaderPressStyle())
         .opacity(enabled ? 1 : 0.36)
         .accessibilityLabel(LocalizedStringKey(title))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -42,10 +43,114 @@ struct ReaderButton: View {
     }
 }
 
+struct ReaderSettingsButton: View {
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var activation = 0
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                slider(thumbOffset: 2.8, delay: 0.01)
+                slider(thumbOffset: -2.8, delay: 0.04)
+                slider(thumbOffset: 2.8, delay: 0.07)
+            }
+            .frame(width: 36, height: 36)
+            .foregroundStyle(selected ? Color.white : .primary)
+            .background(selected ? Color.boom : Color.clear, in: Circle())
+            .contentShape(Circle())
+        }
+        .buttonStyle(ReaderPressStyle())
+        .accessibilityLabel("阅读设置")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help("阅读设置")
+        .onChange(of: selected) { _, isSelected in
+            if isSelected && !reduceMotion { activation &+= 1 }
+        }
+    }
+
+    private func slider(thumbOffset: CGFloat, delay: Double) -> some View {
+        ZStack {
+            Capsule().frame(width: 16, height: 1.5)
+            Capsule().frame(width: 5.4, height: 3.9).offset(x: thumbOffset)
+            Capsule().frame(width: 3.4, height: 1.9).offset(x: thumbOffset)
+                .opacity(selected ? 0 : 1)
+                .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .keyframeAnimator(initialValue: 0.0, trigger: activation) { [selected, reduceMotion] row, offset in
+            row.offset(x: selected && !reduceMotion ? offset : 0)
+        } keyframes: { _ in
+            LinearKeyframe(0, duration: delay)
+            CubicKeyframe(1.8, duration: 0.06)
+            CubicKeyframe(-0.9, duration: 0.08)
+            CubicKeyframe(0, duration: 0.08)
+        }
+    }
+}
+
+enum ReaderToolbarMotion {
+    case transform(scale: CGFloat = 1, x: CGFloat = 0, y: CGFloat = 0)
+    case sparkle
+
+    @ViewBuilder func apply(to label: some View, activation: Int) -> some View {
+        switch self {
+        case .transform(let scale, let x, let y):
+            label.keyframeAnimator(initialValue: 0.0, trigger: activation) { content, progress in
+                content
+                    .scaleEffect(1 + (scale - 1) * progress)
+                    .offset(x: x * progress, y: y * progress)
+            } keyframes: { _ in
+                CubicKeyframe(1, duration: 0.09)
+                CubicKeyframe(0, duration: 0.16)
+            }
+        case .sparkle:
+            label.symbolEffect(.bounce.up.byLayer, options: .nonRepeating, value: activation)
+        }
+    }
+}
+
+struct ReaderToolbarButton<Label: View>: View {
+    var motion: ReaderToolbarMotion? = nil
+    var pressOffset: CGFloat = 0
+    let action: () -> Void
+    @ViewBuilder var label: () -> Label
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var activation = 0
+
+    var body: some View {
+        Button {
+            if motion != nil && !reduceMotion { activation &+= 1 }
+            action()
+        } label: {
+            if let motion, !reduceMotion {
+                motion.apply(to: label(), activation: activation)
+                    .contentShape(Capsule())
+            } else {
+                label()
+            }
+        }
+        .buttonStyle(ReaderPressStyle(horizontalOffset: pressOffset))
+    }
+}
+
 struct ReaderPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+    var horizontalOffset: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label
             .background(Color.primary.opacity(configuration.isPressed ? 0.12 : 0), in: Capsule())
+        if horizontalOffset != 0 && !reduceMotion {
+            label
+                .animation(.easeOut(duration: 0.10)) { content in
+                    content.offset(x: configuration.isPressed ? horizontalOffset : 0)
+                }
+                .contentShape(Capsule())
+        } else {
+            label
+        }
     }
 }
 

@@ -159,6 +159,7 @@ struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
     @Binding var selection: Value
     let options: [(Value, String)]
     var compact = false
+    var keepsEnabledAppearance = false
     var systemImages: [String] = []
     var showsTitles = true
 
@@ -185,7 +186,15 @@ struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
             control.font = .systemFont(ofSize: size)
             control.invalidateIntrinsicContentSize()
         }
-        control.isEnabled = isEnabled
+        let showsEnabled = isEnabled || keepsEnabledAppearance
+        if control.isEnabled != showsEnabled { control.isEnabled = showsEnabled }
+        let blocksFocus = keepsEnabledAppearance && !isEnabled
+        if control.refusesFirstResponder != blocksFocus {
+            control.refusesFirstResponder = blocksFocus
+            if blocksFocus, let window = control.window, window.firstResponder === control {
+                window.makeFirstResponder(nil)
+            }
+        }
         control.setAccessibilityLabel(AppText.string(label, locale: locale))
         if control.segmentCount != options.count { control.segmentCount = options.count }
         for (index, option) in options.enumerated() {
@@ -206,7 +215,7 @@ struct ReaderSegments<Value: Equatable>: NSViewRepresentable {
         let selected = options.firstIndex { $0.0 == selection } ?? -1
         if selected != control.selectedSegment { control.selectedSegment = selected }
         context.coordinator.select = { index in
-            if options.indices.contains(index) { selection = options[index].0 }
+            if isEnabled, options.indices.contains(index) { selection = options[index].0 }
         }
     }
 }

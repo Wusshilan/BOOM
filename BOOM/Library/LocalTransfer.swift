@@ -420,7 +420,7 @@ final class LocalTransfer {
         const pending = items.filter(item => !item.sent);
         if (sending || !pending.length) return;
         sending = picker.disabled = send.disabled = true;
-        send.textContent = '发送中…';
+        send.textContent = '发送中';
         progress.hidden = false;
         try {
             for (const [index, item] of pending.entries()) {

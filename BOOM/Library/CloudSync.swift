@@ -15,7 +15,7 @@ extension Library {
         }
         guard !syncing, let connection = cloudSettings.connections.first(where: { $0.id == id }) else { return }
         syncing = true
-        cloudStatus = "正在验证云盘写入权限…"
+        cloudStatus = "正在验证云盘写入权限"
         syncTask = Task {
             defer { syncing = false; syncTask = nil }
             do {
@@ -73,7 +73,7 @@ extension Library {
         if automatic, Date().timeIntervalSince(lastSyncAttempt) < 45 { return }
         lastSyncAttempt = Date()
         syncing = true
-        cloudStatus = "正在同步…"
+        cloudStatus = "正在同步"
         let localVolumes = Dictionary(shelf.books.flatMap(\.volumes).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         syncTask = Task {
             defer { syncing = false; syncTask = nil }

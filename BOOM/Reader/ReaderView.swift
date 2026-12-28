@@ -6,6 +6,8 @@ struct ReaderView: View {
 
     @Environment(Library.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.typeScale) private var typeScale
     @AppStorage("pageAnimation") private var pageAnimation = PageAnimation.curl
     @AppStorage("paperColor") private var background = PaperColor.ink
     @AppStorage("readerCoverBlur") private var coverBlur = CoverBlurTone.off
@@ -36,6 +38,7 @@ struct ReaderView: View {
     @State private var finished = false
     @State private var imageVolume: UUID?
     @State private var images = [Int: CGImage]()
+    @State private var turnImages = [SheetKey: CGImage]()
     @State private var landscape: [UUID: IndexSet] = [:]
     @State private var problem: String?
     @State private var retry = 0
@@ -43,12 +46,10 @@ struct ReaderView: View {
     @State private var prefetchedKey: String?
     @State private var panningDrag = false
     @State private var turn: Turn?
-    @State private var progress = PageTurnProgress()
     @State private var anchor: CGPoint?
     @State private var pan = CGSize.zero
     @State private var panStart = CGSize.zero
     @State private var zoom: CGFloat = 1
-    @State private var animating = false
     @State private var generation = 0
     @State private var queued = [Int]()
     @State private var pageSeek: PageSeek?
@@ -78,11 +79,40 @@ struct ReaderView: View {
     @State private var scrollFocus = CGPoint.zero
 
     private struct Turn {
+        struct Release: Equatable {
+            let commit: Bool
+            var velocity: CGFloat = 0
+        }
+
         let destination: Int
         let side: CGFloat
         let corner: CGFloat
-        var fromTrackpad = false
+        let spread: Bool
+        let gesture: ReaderTurnGesture?
+        let progress = PageTurnProgress()
+        var release: Release?
     }
+
+    private struct SheetKey: Hashable {
+        let volume: UUID
+        let pages: [Int]
+        let images: [ObjectIdentifier]
+        let size: CGSize
+        let scale: CGFloat
+        let fit: PaperFit
+        let rightToLeft: Bool
+        let background: PaperColor
+        let blur: CoverBlurTone
+        let numberScale: CGFloat?
+        let monochrome: Double?
+        let texture: PaperTexture?
+        let grain: Double
+        let warmth: Double
+        let spine: Double
+        let bend: Double
+    }
+
+    private var animating: Bool { turn?.release != nil }
 
     private struct PageSeek {
         enum Source { case slider, page, scrolling }
@@ -138,7 +168,7 @@ struct ReaderView: View {
             : pages == [0] && visibleImages[0] != nil
         return (coverVisible ? coverBlur.scheme : nil) ?? background.scheme
     }
-    private var aiDisplayLocked: Bool { turn != nil || animating || crossing }
+    private var aiDisplayLocked: Bool { turn != nil || crossing }
     private var aiReady: Bool {
         if book.mode == .scrolling { return visibleLocations.contains(Location(volume: volume.id, page: volume.page)) }
         return loadedKey == readKey && pages.allSatisfy { visibleImages[$0] != nil }
@@ -191,10 +221,18 @@ struct ReaderView: View {
                         .allowsHitTesting(!menuVisible || thoughtPage != nil)
                         .accessibilityHidden(!pageInputEnabled && thoughtPage == nil)
                 } else {
+                    let sheets = turnSheetKeys(in: geo.size)
                     paginated(geo.size)
                         .allowsHitTesting(!menuVisible || thoughtPage != nil)
                         .accessibilityHidden(!pageInputEnabled && thoughtPage == nil)
                         .task(id: readKey) { await loadPages() }
+                        .task(id: sheets) { await prepareTurnImages(sheets) }
+                        .task(id: pageAnimation) {
+                            if pageAnimation == .curl && !reduceMotion {
+                                await PaperFold.prepare(size: geo.size, paper: style)
+                            }
+                        }
+                        .onDisappear { turnImages.removeAll() }
                 }
                 Color.black.opacity(1 - ReaderBrightness.clamped(pageSeek?.brightnessPreview ?? brightness))
                     .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -275,10 +313,11 @@ struct ReaderView: View {
             .clipped()
             .background {
                 ReaderPinchInput(canClose: {
-                    gestures.threeFingerPinchToClose && store.active && store.reading == volume.id &&
+                    gestures.pinchToClose && store.active && store.reading == volume.id &&
                         store.panel == nil && !store.busy && readerPanel == nil &&
                         pageSeek == nil && thoughtPage == nil && pendingAI == nil && !scrollHold
-                }, close: store.closeReader)
+                }, atMinimumZoom: { magnification <= 1 }, progress: pinchCloseProgress,
+                                 close: pinchClose)
             }
             .onChange(of: geo.size, initial: true) {
                 isLandscape = geo.size.width > geo.size.height
@@ -288,11 +327,13 @@ struct ReaderView: View {
         }
     }
 
+    var pinchCloseProgress: (CGFloat) -> Void = { _ in }
+    var pinchClose: () -> Void = {}
+
     private var configuredReader: some View {
         readerSurface
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background.color)
-        .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(readerScheme)
         .onChange(of: style.enabled) { cancelTurn() }
         .onChange(of: fit) {
@@ -495,29 +536,83 @@ struct ReaderView: View {
             .clipped()
     }
 
+    private func sheetKey(_ indices: [Int], in size: CGSize) -> SheetKey {
+        let sources = indices.compactMap { index in
+            aiImages[AIPageLocation(volume: volume.id, page: index)] ?? visibleImages[index]
+        }
+        return SheetKey(volume: volume.id, pages: indices, images: sources.map(ObjectIdentifier.init),
+                        size: size, scale: displayScale, fit: fit, rightToLeft: book.rightToLeft,
+                        background: background, blur: coverBlur, numberScale: showPageNumbers ? typeScale : nil,
+                        monochrome: monochrome.adjustment, texture: style.enabled ? style.texture : nil,
+                        grain: style.grain, warmth: style.warmth, spine: style.spine, bend: style.bend)
+    }
+
+    private func turnSheetKeys(in size: CGSize) -> [SheetKey] {
+        guard canAnimate, turn == nil, readerPanel == nil, loadedKey == readKey,
+              size.width > 0, size.height > 0 else { return [] }
+        let neighbors = [destination(1), destination(-1)].compactMap { $0 }.filter(ready)
+        return ([start] + neighbors).map { sheetKey(group(at: $0), in: size) }
+    }
+
+    // Render the fixed artwork, paper grain and binding once between gestures.
+    // The previous destination can be reused verbatim as the new current page.
+    private func prepareTurnImages(_ sheets: [SheetKey]) async {
+        guard turn == nil, !Task.isCancelled, !sheets.isEmpty || !canAnimate else { return }
+        turnImages = turnImages.filter { sheets.contains($0.key) }
+        for key in sheets where turnImages[key] == nil {
+            await Task.yield()
+            guard !Task.isCancelled, turn == nil, !crossing else { return }
+            let artwork = visibleSheet(key.pages, imageSize: bounds(for: key.size, indices: key.pages), window: key.size)
+                .environment(\.typeScale, typeScale)
+                .environment(\.displayScale, key.scale)
+            let renderer = ImageRenderer(content: artwork)
+            renderer.isOpaque = true
+            // Limit the three temporary sheets on large external displays.
+            renderer.scale = min(key.scale, sqrt(8_000_000 / (key.size.width * key.size.height)))
+            turnImages[key] = renderer.cgImage
+        }
+    }
+
+    @ViewBuilder private func turnSheet(_ indices: [Int], in size: CGSize, translation: CGSize = .zero) -> some View {
+        if translation == .zero, let image = turnImages[sheetKey(indices, in: size)] {
+            Image(decorative: image, scale: 1).resizable().frame(width: size.width, height: size.height)
+        } else {
+            visibleSheet(indices, imageSize: bounds(for: size, indices: indices), window: size, translation: translation)
+        }
+    }
+
     private func paginated(_ size: CGSize) -> some View {
         let frame = bounds(for: size)
         return ZStack {
             if pages.allSatisfy({ visibleImages[$0] != nil }) {
-                let current = visibleSheet(pages, imageSize: frame, window: size, translation: pan,
-                                           scale: zoom, interactive: turn == nil)
-                if let turn {
+                if let turn, ready(turn.destination) {
                     let target = group(at: turn.destination)
-                    let spread = layoutMode == .spread && pages.count == 2 && target.count == 2
-                    PageTurn(style: pageAnimation, size: size, progress: progress, side: turn.side,
-                             corner: turn.corner, spread: spread, vertical: verticalTurning, page: start) {
-                        current
+                    let reverse = turn.spread && pageAnimation == .curl ? turnImages[sheetKey(target, in: size)] : nil
+                    PageTurn(style: pageAnimation, size: size, progress: turn.progress, side: turn.side,
+                             corner: turn.corner, spread: turn.spread, vertical: verticalTurning, page: start,
+                             reverseImage: reverse) {
+                        turnSheet(pages, in: size, translation: pan)
                     } target: {
-                        visibleSheet(target, imageSize: bounds(for: size, indices: target), window: size)
+                        turnSheet(target, in: size)
+                    }
+                    .id(ObjectIdentifier(turn.progress))
+                    // Even a whole flick delivered in one run-loop pass needs
+                    // the starting pose installed before animating its release.
+                    .onChange(of: turn.release, initial: true) { _, release in
+                        guard let release, self.turn?.progress === turn.progress else { return }
+                        animateRelease(turn, release: release)
                     }
                 } else {
-                    current.animation(zoomMotion, value: fit)
+                    visibleSheet(pages, imageSize: frame, window: size, translation: pan,
+                                 scale: zoom, interactive: turn == nil)
+                        .animation(zoomMotion, value: fit)
                 }
             } else { ProgressView() }
             PageInput(
-                canInteract: { pageInputEnabled },
+                canInteract: { store.active && pageInputEnabled },
                 down: { point in
                     guard !finished, problem == nil else { return }
+                    finishSettlingTurn()
                     panningDrag = false
                     anchor = point
                     panStart = pan
@@ -545,6 +640,7 @@ struct ReaderView: View {
                     if pageSeek?.source == .page { finishSeek(commit: true) }
                 },
                 verticalTurning: verticalTurning,
+                generation: generation,
                 swipe: { swipe($0, span: along(size), canPanAlongAxis: along(frame) > along(size) + 1) },
                 pullBookmark: { gesture, origin in handleBookmarkPull(gesture, at: origin, view: size, frame: frame) },
                 releasesTapImmediately: { isControlsTap($0, in: size) }
@@ -613,16 +709,30 @@ struct ReaderView: View {
         group(at: target).allSatisfy { images[$0] != nil }
     }
 
-    private func beginTurn(side: CGFloat, corner: CGFloat, fromTrackpad: Bool = false) -> Bool {
-        guard canAnimate, !animating, !crossing, turn == nil, loadedKey == readKey,
-              let target = destination(Int(side) * direction), ready(target) else { return false }
-        turn = Turn(destination: target, side: side, corner: corner, fromTrackpad: fromTrackpad)
+    private func turnsSpread(to target: Int) -> Bool {
+        !verticalTurning && layoutMode == .spread && pages.count == 2 && group(at: target).count == 2
+    }
+
+    private func beginTurn(side: CGFloat, corner: CGFloat, span: CGFloat, fromTrackpad: Bool = false) -> Bool {
+        guard canAnimate, !crossing, turn == nil, loadedKey == readKey,
+              let target = destination(Int(side) * direction) else { return false }
+        let spread = turnsSpread(to: target)
+        let gesture = ReaderTurnGesture(span: span, fromTrackpad: fromTrackpad,
+                                        singleCurl: pageAnimation == .curl && !spread)
+        // Retain the live finger position while the neighbor is decoding.
+        // The first frame can then appear even if the finger has stopped.
+        turn = Turn(destination: target, side: side, corner: corner, spread: spread, gesture: gesture)
         return true
     }
 
     private func drag(_ point: CGPoint, view: CGSize, frame: CGSize) {
-        guard let anchor, !animating, !crossing, loadedKey == readKey else { return }
+        guard let anchor, !animating, !crossing else { return }
         let delta = CGSize(width: point.x - anchor.x, height: point.y - anchor.y)
+        if let turn {
+            updateTurn(turn, distance: -along(delta) * turn.side, across: across(delta))
+            return
+        }
+        guard loadedKey == readKey else { return }
         if !panningDrag, bookmarkPull.session != nil || ReaderBookmarkGesture.starts(delta),
            handleBookmarkPull(.changed(distance: delta.height), at: anchor, view: view, frame: frame) {
             return
@@ -632,23 +742,20 @@ struct ReaderView: View {
         let span = along(view)
         let origin = along(CGSize(width: anchor.x, height: anchor.y)) - span / 2
         let edge = abs(origin) >= span * 0.32
-        if turn == nil && abs(crossMovement) > 6 && abs(crossMovement) > abs(movement) && across(frame) > across(view) {
+        if abs(crossMovement) > 6 && abs(crossMovement) > abs(movement) && across(frame) > across(view) {
             panningDrag = true
         }
         if zoom > 1 || panningDrag || (!edge && along(frame) > span + 1) {
             shift(panStart, by: delta, size: view)
             return
         }
-        let side = turn?.side ?? (edge ? (origin > 0 ? 1 : -1) : (movement < 0 ? 1 : -1))
+        let side: CGFloat = edge ? (origin > 0 ? 1 : -1) : (movement < 0 ? 1 : -1)
         let distance = -movement * side
-        if turn == nil {
-            guard ReaderTurnGesture.starts(along: distance, across: crossMovement) else { return }
-            let crossOrigin = across(CGSize(width: anchor.x, height: anchor.y))
-            let corner = max(-1, min(1, crossOrigin * 2 / max(1, across(view)) - 1))
-            guard beginTurn(side: side, corner: corner) else { return }
-        }
-        if pageAnimation == .curl { progress.curlCrossTravel = crossMovement }
-        updateTurn(distance / max(1, span))
+        guard ReaderTurnGesture.starts(along: distance, across: crossMovement) else { return }
+        let crossOrigin = across(CGSize(width: anchor.x, height: anchor.y))
+        let corner = max(-1, min(1, crossOrigin * 2 / max(1, across(view)) - 1))
+        guard beginTurn(side: side, corner: corner, span: span), let turn else { return }
+        updateTurn(turn, distance: distance, across: crossMovement)
     }
 
     private func release(_ point: CGPoint, speed: CGFloat, view: CGSize, frame: CGSize) {
@@ -663,11 +770,12 @@ struct ReaderView: View {
            handleBookmarkPull(.ended(distance: delta.height), at: anchor, view: view, frame: frame) {
             return
         }
-        if let turn, !animating, !turn.fromTrackpad {
-            if pageAnimation == .curl { progress.curlCrossTravel = across(delta) }
-            releaseTurn(distance: -movement * turn.side, speed: -speed * turn.side, span: span)
+        if let turn, !animating, turn.gesture?.fromTrackpad == false {
+            releaseTurn(turn, distance: -movement * turn.side, across: across(delta),
+                        speed: -speed * turn.side, span: span)
         } else if zoom == 1, along(frame) <= span + 1 || abs(origin) >= span * 0.32,
-                  ReaderTurnGesture.starts(along: abs(movement), across: across(delta)) {
+                  ReaderTurnGesture.starts(along: abs(movement), across: across(delta)),
+                  ReaderTurnGesture.commits(distance: abs(movement), speed: movement < 0 ? -speed : speed, dragSpan: span) {
             step(movement < 0 ? direction : -direction)
         } else if hypot(delta.width, delta.height) < ReaderTurnGesture.activationDistance {
             if isControlsTap(anchor, in: view) { openControls(at: point) }
@@ -677,46 +785,51 @@ struct ReaderView: View {
 
     private func swipe(_ gesture: PageInput.Swipe, span: CGFloat, canPanAlongAxis: Bool) -> Bool {
         switch gesture {
-        case let .changed(distance):
+        case let .changed(distance, cross):
+            guard !canPanAlongAxis, zoom == 1 else { return false }
+            finishSettlingTurn()
             if turn == nil {
-                guard !canPanAlongAxis,
-                      beginTurn(side: distance < 0 ? 1 : -1, corner: 0, fromTrackpad: true) else { return false }
+                guard beginTurn(side: distance < 0 ? 1 : -1, corner: 0, span: span, fromTrackpad: true) else { return false }
                 store.input()
             }
-            guard let turn, turn.fromTrackpad, !animating else { return false }
-            updateTurn(-distance * turn.side / max(1, span))
+            guard let turn, turn.gesture?.fromTrackpad == true else { return false }
+            updateTurn(turn, distance: -distance * turn.side, across: cross)
             return true
-        case let .ended(distance, speed):
-            if let turn, turn.fromTrackpad, !animating {
-                releaseTurn(distance: -distance * turn.side, speed: -speed * turn.side, span: span)
+        case let .ended(distance, cross, speed):
+            if let turn, turn.gesture?.fromTrackpad == true, !animating {
+                releaseTurn(turn, distance: -distance * turn.side, across: cross, speed: -speed * turn.side, span: span)
             } else {
-                guard zoom == 1, !canPanAlongAxis else { return false }
+                guard zoom == 1, !canPanAlongAxis,
+                      ReaderTurnGesture.commits(distance: abs(distance), speed: distance < 0 ? -speed : speed) else { return false }
                 step(distance < 0 ? direction : -direction)
             }
             return true
         case .cancelled:
-            guard turn?.fromTrackpad == true, !animating else { return false }
+            guard turn?.gesture?.fromTrackpad == true, !animating else { return false }
             settle(commit: false)
             return true
         }
     }
 
-    private func updateTurn(_ fraction: CGFloat) {
-        let value = min(0.995, max(0, fraction))
-        if progress.value != value { progress.value = value }
+    private func updateTurn(_ turn: Turn, distance: CGFloat, across: CGFloat) {
+        guard let gesture = turn.gesture else { return }
+        turn.progress.track(fraction: gesture.fraction(distance),
+                            crossTravel: pageAnimation == .curl ? across * gesture.crossScale : nil)
     }
 
-    private func releaseTurn(distance: CGFloat, speed: CGFloat, span: CGFloat) {
-        let span = max(1, span)
-        updateTurn(distance / span)
-        settle(commit: ReaderTurnGesture.commits(distance: distance), velocity: speed / span)
+    private func releaseTurn(_ turn: Turn, distance: CGFloat, across: CGFloat, speed: CGFloat, span: CGFloat) {
+        guard let gesture = turn.gesture else { return }
+        updateTurn(turn, distance: distance, across: across)
+        let commit = ReaderTurnGesture.commits(distance: distance, speed: speed,
+                                               dragSpan: gesture.fromTrackpad ? nil : span)
+        settle(commit: commit, velocity: speed / gesture.travel)
     }
 
     private func step(_ delta: Int) {
         guard problem == nil, !finished, pageSeek == nil else { return }
         pendingThought = nil
         store.input()
-        if crossing || animating || turn != nil || store.reading != volume.id || (book.mode != .scrolling && loadedKey != readKey) {
+        if crossing || turn != nil || store.reading != volume.id || (book.mode != .scrolling && loadedKey != readKey) {
             queued.append(delta)
             return
         }
@@ -736,41 +849,53 @@ struct ReaderView: View {
             return
         }
         if canAnimate && queued.count < 3 {
-            turn = Turn(destination: target, side: CGFloat(delta * direction), corner: 0.85)
-            animating = true
-            let token = generation
-            Task { @MainActor in
-                // Present the unturned sheet once before interpolating the shader.
-                try? await Task.sleep(for: .milliseconds(17))
-                if token == generation { settle(commit: true) }
-            }
+            turn = Turn(destination: target, side: CGFloat(delta * direction), corner: 0.85,
+                        spread: turnsSpread(to: target), gesture: nil, release: .init(commit: true))
         } else { jump(target) }
     }
 
     private func settle(commit: Bool, velocity: CGFloat = 0) {
         guard let turn else { return }
-        animating = true
-        let token = generation
+        guard ready(turn.destination) else {
+            self.turn = nil
+            if commit { step(Int(turn.side) * direction) } else { dequeue() }
+            return
+        }
+        self.turn?.release = .init(commit: commit, velocity: velocity)
+    }
+
+    private func animateRelease(_ turn: Turn, release: Turn.Release) {
+        let commit = release.commit
         let end: CGFloat = commit ? 1 : 0
-        let remaining = abs(end - progress.value)
-        let fullDuration: CGFloat = pageAnimation == .curl ? 0.34 : 0.23
-        let towardEnd = max(0, commit ? velocity : -velocity)
+        let position = turn.progress.position
+        let remaining = abs(end - position.fraction)
+        guard remaining > 0.001 else { finishTurn(turn, commit: commit); return }
+        let fullDuration: CGFloat = pageAnimation == .curl ? 0.255 : 0.19
+        let towardEnd = max(0, commit ? release.velocity : -release.velocity)
         let duration = min(queued.isEmpty ? fullDuration : 0.105,
-                           max(0.09, fullDuration * sqrt(remaining) / (1 + towardEnd * 0.14)))
+                           max(0.065, fullDuration * sqrt(remaining) / (1 + towardEnd * 0.14)))
         let startSlope = min(0.65, 0.2 * towardEnd * duration / max(0.01, remaining))
         withAnimation(.timingCurve(0.2, startSlope, 0.32, 1, duration: duration), completionCriteria: .removed) {
-            progress.value = end
+            turn.progress.position = .init(fraction: end, crossTravel: position.crossTravel == nil ? nil : 0)
         } completion: {
-            guard token == generation else { return }
-            self.turn = nil
-            self.progress = PageTurnProgress()
-            animating = false
-            if commit { jump(turn.destination) } else { dequeue() }
+            finishTurn(turn, commit: commit)
         }
     }
 
+    private func finishSettlingTurn() {
+        guard let turn, let release = turn.release else { return }
+        finishTurn(turn, commit: release.commit)
+    }
+
+    private func finishTurn(_ turn: Turn, commit: Bool) {
+        // Another gesture can take over before the animation completion runs.
+        guard self.turn?.progress === turn.progress else { return }
+        self.turn = nil
+        if commit { jump(turn.destination) } else { dequeue() }
+    }
+
     private func dequeue() {
-        guard !queued.isEmpty, turn == nil, !animating, !crossing, store.reading == volume.id else { return }
+        guard !queued.isEmpty, turn == nil, !crossing, store.reading == volume.id else { return }
         // Ignore back presses at the very first page without stranding later turns.
         if start == 0 && previous == nil {
             queued.removeFirst(queued.prefix(while: { $0 < 0 }).count)
@@ -790,9 +915,7 @@ struct ReaderView: View {
         crossing = false
         generation += 1
         turn = nil
-        progress = PageTurnProgress()
         anchor = nil
-        animating = false
         queued.removeAll()
         pageSeek = nil
     }
@@ -1145,9 +1268,10 @@ extension ReaderView {
     private func toolbar(_ size: CGSize) -> some View {
         let marked = volume.marks.contains(start)
         let expanded = readerPanel?.isSettings == true
+        let volumesOpen = readerPanel == .volumes
         return HStack(spacing: 3) {
-            ReaderButton(icon: "chevron.backward", title: "返回") { store.closeReader() }
-            Button {
+            ReaderButton(icon: "chevron.backward", title: "返回", pressOffset: -4) { store.closeReader() }
+            ReaderToolbarButton(motion: .transform(y: -3)) {
                 show(nil)
                 store.panel = .book(book.id)
             } label: {
@@ -1155,54 +1279,60 @@ extension ReaderView {
                     .padding(.horizontal, 8).frame(height: 36)
                     .contentShape(Capsule())
             }
-            .buttonStyle(ReaderPressStyle())
             .accessibilityHint("打开书籍信息")
             .help("书籍信息")
             Button {
-                show(readerPanel == .volumes ? nil : .volumes)
+                show(volumesOpen ? nil : .volumes)
             } label: {
                 HStack(spacing: 7) {
                     Text(book.label(volume)).miFont(12, .medium).fixedSize()
-                        .foregroundStyle(readerPanel == .volumes ? Color.white : .secondary)
-                    Image(systemName: readerPanel == .volumes ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(volumesOpen ? Color.white : .secondary)
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(volumesOpen ? 180 : 0))
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: volumesOpen)
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 8).frame(height: 36)
-                .foregroundStyle(readerPanel == .volumes ? Color.white : .primary)
-                .background(readerPanel == .volumes ? Color.boom : .clear, in: Capsule())
+                .foregroundStyle(volumesOpen ? Color.white : .primary)
+                .background(volumesOpen ? Color.boom : .clear, in: Capsule())
                 .contentShape(Capsule())
             }
             .buttonStyle(ReaderPressStyle())
-            .accessibilityAddTraits(readerPanel == .volumes ? .isSelected : [])
-            .accessibilityHint(readerPanel == .volumes ? "关闭分卷目录" : "打开分卷目录")
+            .accessibilityAddTraits(volumesOpen ? .isSelected : [])
+            .accessibilityHint(volumesOpen ? "关闭分卷目录" : "打开分卷目录")
             .help("分卷目录")
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                ReaderButton(icon: "minus.magnifyingglass", title: "缩小") { setZoom(magnification * 0.8, in: size) }
+                ReaderButton(icon: "minus.magnifyingglass", title: "缩小", motion: .transform(scale: 0.84)) {
+                    setZoom(magnification * 0.8, in: size)
+                }
                     .disabled(magnification <= 1)
-                Button {
+                ReaderToolbarButton(motion: .transform(y: -2)) {
                     setZoom(1, in: size, reset: true)
                 } label: {
                     ReaderZoomLabel(scale: magnification)
                         .miFont(12, .medium).monospacedDigit().fixedSize()
                         .frame(minWidth: 40, minHeight: 34).contentShape(Capsule())
-                }.buttonStyle(ReaderPressStyle()).help("还原缩放")
-                ReaderButton(icon: "plus.magnifyingglass", title: "放大") { setZoom(magnification * 1.25, in: size) }
+                }.help("还原缩放")
+                ReaderButton(icon: "plus.magnifyingglass", title: "放大", motion: .transform(scale: 1.16)) {
+                    setZoom(magnification * 1.25, in: size)
+                }
                     .disabled(magnification >= maximumZoom)
             }.fixedSize()
             Divider().frame(height: 20).padding(.horizontal, 5)
             ReaderButton(icon: marked ? "bookmark.fill" : "bookmark", title: marked ? "移除书签" : "添加书签", selected: marked) {
                 store.setBookmark(!marked, volume: volume.id, page: start)
             }
-            ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai) {
+            ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai, motion: .sparkle) {
                 show(readerPanel == .ai ? nil : .ai)
             }
-            ReaderButton(icon: "slider.horizontal.3", title: "阅读设置", selected: expanded) {
+            ReaderSettingsButton(selected: expanded) {
                 show(expanded ? nil : .options)
             }
             ReaderButton(icon: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                         title: isFullScreen ? "退出全屏" : "进入全屏") {
+                         title: isFullScreen ? "退出全屏" : "进入全屏",
+                         motion: .transform(scale: isFullScreen ? 0.84 : 1.16)) {
                 show(nil)
                 NSApp.mainWindow?.toggleFullScreen(nil)
             }
@@ -1290,8 +1420,9 @@ extension ReaderView {
     private var controls: some View {
         let vertical = book.mode != .scrolling && verticalTurning
         let order = book.rightToLeft ? -1 : 1
+        let pageCue = vertical ? CGSize(width: 0, height: order == direction ? 4 : -4) : CGSize(width: 4, height: 0)
         return HStack(spacing: 14) {
-            Button { step(-order) } label: {
+            ReaderToolbarButton(motion: .transform(x: -pageCue.width, y: -pageCue.height)) { step(-order) } label: {
                 Image(systemName: vertical ? (order == direction ? "chevron.up" : "chevron.down") : "chevron.left")
                     .frame(width: 30, height: 30)
             }.accessibilityLabel(LocalizedStringKey(order == 1 ? "上一页" : "下一页"))
@@ -1306,14 +1437,14 @@ extension ReaderView {
                 show(readerPanel == .pages ? nil : .pages)
             }
             .disabled(pageSeek != nil)
-            Button { step(order) } label: {
+            ReaderToolbarButton(motion: .transform(x: pageCue.width, y: pageCue.height)) { step(order) } label: {
                 Image(systemName: vertical ? (order == direction ? "chevron.down" : "chevron.up") : "chevron.right")
                     .frame(width: 30, height: 30)
             }.accessibilityLabel(LocalizedStringKey(order == 1 ? "下一页" : "上一页"))
                 .disabled(readerPanel != nil)
         }
         .font(.system(size: 15, weight: .medium))
-        .buttonStyle(.plain).padding(.horizontal, 12).frame(maxWidth: Self.controlsWidth, minHeight: Self.controlsHeight)
+        .padding(.horizontal, 12).frame(maxWidth: Self.controlsWidth, minHeight: Self.controlsHeight)
         .glassEffect(.regular, in: .capsule)
     }
 
@@ -1525,14 +1656,14 @@ extension ReaderView {
     }
 
     private func canAct(on location: Location) -> Bool {
-        guard store.reading == volume.id, !animating, !crossing, turn == nil else { return false }
+        guard store.reading == volume.id, !crossing, turn == nil else { return false }
         if book.mode == .scrolling { return visibleLocations.contains(location) }
         return aiReady && location.volume == volume.id && pages.contains(location.page)
     }
 
     private func handleBookmarkPull(_ gesture: PageInput.BookmarkPull, at origin: CGPoint,
                                     view: CGSize, frame: CGSize) -> Bool {
-        let enabled = pageInputEnabled && aiReady && !verticalTurning && !animating && !crossing &&
+        let enabled = pageInputEnabled && aiReady && !verticalTurning && !crossing &&
             turn == nil && zoom == 1 && frame.height <= view.height + 1
         switch gesture {
         case let .changed(distance):

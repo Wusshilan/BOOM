@@ -165,7 +165,7 @@ struct BookDetails: View {
                     store.edit(changed)
                 }))
             }
-            Button("管理分组…") { store.panel = .groups }
+            Button("管理分组") { store.panel = .groups }
         } label: { Text("分组").miFont(13) }.fixedSize()
     }
 
@@ -182,9 +182,9 @@ struct BookDetails: View {
                 if selecting { endSelection() } else { selecting = true }
             }.buttonStyle(.glassCapsule)
             if !selecting {
-                Menu("追加…") {
-                    Button("从本机添加…") { store.choose(addingTo: book.id) }
-                    Button("从云添加…") { store.panel = .cloudImport(book.id) }
+                Menu("追加") {
+                    Button("从本机添加") { store.choose(addingTo: book.id) }
+                    Button("从云添加") { store.panel = .cloudImport(book.id) }
                 }.menuStyle(.borderlessButton).fixedSize()
             }
         }
@@ -288,7 +288,7 @@ struct BookDetails: View {
                 if store.canQueueForSync(book) {
                     Button("加入云同步") { store.syncBook(book) }.buttonStyle(.glassCapsule)
                 }
-                Button("从书库移除…", role: .destructive) { confirmRemove = true }
+                Button("从书库移除", role: .destructive) { confirmRemove = true }
                     .confirmationDialog("移除作品及其阅读记录？原文件会保留。", isPresented: $confirmRemove, titleVisibility: .visible) {
                         Button("移除", role: .destructive, action: removeBook)
                     }
@@ -452,7 +452,7 @@ private struct VolumeCell: View {
         } else {
             Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([volume.url]) }
         }
-        Button("重新定位…") { store.relink(volume) }
+        Button("重新定位") { store.relink(volume) }
     }
 
     private func activate() {

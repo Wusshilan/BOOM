@@ -89,6 +89,10 @@ struct BrowserView: View {
     @FocusState private var focusedMenuButton: LibraryMenu?
     @FocusState private var focusedMenuRow: Int?
 
+    private var pageBackground: Color {
+        scheme == .dark ? Color(white: 0.09) : Color(white: store.tab == .home ? 1 : 249 / 255)
+    }
+
     private func books(for tab: SectionTab, query: BookSearch) -> [Book] {
         let filtered = store.shelf.books.filter { book in
             guard !book.volumes.isEmpty else { return false }
@@ -125,12 +129,21 @@ struct BrowserView: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: store.tab)
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
                 .clipped()
+                .overlay {
+                    VStack(spacing: 0) {
+                        scrollEdgeFade(.top).frame(height: BrowserScrollEdge.top)
+                        Spacer(minLength: 0)
+                        scrollEdgeFade(.bottom).frame(height: BrowserScrollEdge.bottom)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
                 .contentShape(Rectangle())
             }
         }
         .padding(.leading, 16).padding(.trailing, 42)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(scheme == .dark ? Color(white: 0.09) : Color(white: store.tab == .home ? 1 : 249 / 255))
+        .background(pageBackground)
         .overlayPreferenceValue(LibraryMenuAnchors.self) { anchors in
             GeometryReader { geometry in
                 ZStack(alignment: .topLeading) {
@@ -168,15 +181,21 @@ struct BrowserView: View {
     }
 
     private func tabPage(_ tab: SectionTab, size: CGSize) -> some View {
-        ScrollViewReader { proxy in
+        let contentSize = CGSize(width: size.width,
+                                 height: max(0, size.height - BrowserScrollEdge.top - BrowserScrollEdge.bottom))
+        return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    header(for: tab).frame(minHeight: 40).padding(.top, 22).id(BrowserAnchor.top)
-                    page(tab, size: size, proxy: proxy)
+                    header(for: tab).frame(minHeight: 40).browserEdgeBlur()
+                    page(tab, size: contentSize, proxy: proxy)
                 }
-                .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: contentSize.height, alignment: .topLeading)
+                .id(BrowserAnchor.top)
             }
             .scrollIndicators(.never)
+            .contentMargins(.top, BrowserScrollEdge.top, for: .scrollContent)
+            .contentMargins(.bottom, BrowserScrollEdge.bottom, for: .scrollContent)
+            .coordinateSpace(name: BrowserScrollEdge.viewport)
             .defaultScrollAnchor(.top)
             .onChange(of: store.tab, initial: true) { _, active in
                 if active == tab { proxy.scrollTo(BrowserAnchor.top, anchor: .top) }
@@ -197,8 +216,18 @@ struct BrowserView: View {
         }
     }
 
+    private func scrollEdgeFade(_ edge: VerticalEdge) -> some View {
+        LinearGradient(stops: [
+            .init(color: pageBackground, location: 0),
+            .init(color: pageBackground.opacity(0.85), location: 0.18),
+            .init(color: pageBackground.opacity(0.42), location: 0.46),
+            .init(color: pageBackground.opacity(0.08), location: 0.76),
+            .init(color: pageBackground.opacity(0), location: 1),
+        ], startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+    }
+
     @ViewBuilder private func page(_ tab: SectionTab, size: CGSize, proxy: ScrollViewProxy) -> some View {
-        let contentHeight = max(0, size.height - 76)
+        let contentHeight = max(0, size.height - 54)
         switch tab {
         case .home:
             Dashboard(width: max(0, size.width - 8)) {
@@ -274,9 +303,9 @@ struct BrowserView: View {
         return VStack(spacing: 2) {
             switch menu {
             case .add:
-                menuRow("从本机添加…", index: 0) { store.choose() }
-                menuRow("从云添加…", index: 1) { store.panel = .cloudImport(nil) }
-                menuRow("局域网传书…", index: 2) { store.panel = .localTransfer }
+                menuRow("从本机添加", index: 0) { store.choose() }
+                menuRow("从云添加", index: 1) { store.panel = .cloudImport(nil) }
+                menuRow("局域网传书", index: 2) { store.panel = .localTransfer }
             case .sort:
                 menuRow("封面网格", index: 0, selected: !list) { list = false }
                 menuRow("列表", index: 1, selected: list) { list = true }
@@ -292,7 +321,7 @@ struct BrowserView: View {
                 menuRow("列表", index: 1, selected: list) { list = true }
                 Divider().padding(.vertical, 3)
                 menuRow("管理分组", index: 2) { store.panel = .groups }
-                menuRow("设置…", index: 3) { store.panel = .settings }
+                menuRow("设置", index: 3) { store.panel = .settings }
             }
         }
         .onAppear { focusedMenuRow = 0 }
@@ -336,9 +365,10 @@ struct BrowserView: View {
     private var groups: some View {
         VStack(spacing: 8) {
             HStack(spacing: 0) {
-                Text("分组").miFont(13, .semibold).padding(.leading, 12)
+                Text("分组").miFont(13, .semibold).browserEdgeBlur().padding(.leading, 12)
                 Spacer()
                 Button { store.panel = .groups } label: { Glyph("AddGroup").frame(width: 26, height: 25) }
+                    .browserEdgeBlur()
                     .accessibilityLabel("添加分组")
                 Menu {
                     Button("管理分组") { store.panel = .groups }
@@ -356,10 +386,13 @@ struct BrowserView: View {
     private func groupButton(_ group: String?) -> some View {
         let active = store.group == group
         return Button { store.group = group } label: {
-            Text(group ?? AppText.string("全部")).miFont(13, active ? .semibold : .regular).lineLimit(1)
+            Text(group ?? AppText.string("全部")).miFont(13, active ? .semibold : .regular)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(active ? Color.white : .secondary)
-                .padding(.leading, 14).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                 .background(active ? Color.boom : .clear, in: Capsule()).contentShape(Capsule())
+                .browserEdgeBlur()
             .onDrag {
                 draggingGroup = group
                 return NSItemProvider(object: (group ?? "") as NSString)
@@ -376,24 +409,27 @@ struct BrowserView: View {
         return HStack(alignment: .top, spacing: 42) {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Glyph("Query")
+                    Glyph("Query").browserEdgeBlur()
                     TextField("搜索书库，支持拼音与首字母", text: $store.query)
                         .textFieldStyle(.plain).miFont(13).focused($focused)
                         .onSubmit { store.recordSearch() }
                     if !store.query.isEmpty {
                         Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .foregroundStyle(.secondary).accessibilityLabel("清除搜索词")
+                            .browserEdgeBlur()
                     }
                 }
-                .padding(.horizontal, 16).frame(minHeight: 34).background(Color.card, in: Capsule())
+                .padding(.horizontal, 16).frame(minHeight: 34)
+                .background { Capsule().fill(Color.card).browserEdgeBlur() }
                 .padding(.bottom, 27)
                 HStack {
                     Text("近期搜索记录").miFont(14, .medium)
                     Spacer()
                     Button("清除") { store.save { $0.searches.removeAll() } }
                         .disabled(store.shelf.searches.isEmpty).foregroundStyle(.secondary)
-                }.padding(.horizontal, 6).frame(minHeight: 26)
-                Image("Divider").resizable().frame(height: 1).foregroundStyle(Color.secondary.opacity(0.15))
+                }.padding(.horizontal, 6).frame(minHeight: 26).browserEdgeBlur()
+                Image("Divider").resizable().frame(height: 1)
+                    .foregroundStyle(Color.secondary.opacity(0.15)).browserEdgeBlur()
                 VStack(spacing: 0) {
                     ForEach(store.shelf.searches, id: \.self) { term in
                         Button {
@@ -402,20 +438,24 @@ struct BrowserView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Glyph("History").foregroundStyle(.secondary)
-                                Text(term).lineLimit(1)
+                                Text(term).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                             }.padding(.leading, 16).frame(minHeight: 32).contentShape(Rectangle())
+                                .browserEdgeBlur()
                         }
                     }
                 }.padding(.top, 6)
-            }.miFont(13).frame(width: min(363, width * 0.405)).buttonStyle(.plain).padding(.bottom, 28)
+            }.miFont(13).frame(width: min(363, width * 0.405)).buttonStyle(.plain)
             if query.text.isEmpty {
                 Text("输入搜索词以搜索").foregroundStyle(.secondary).miFont(13, .medium)
+                    .browserEdgeBlur()
                     .frame(maxWidth: .infinity, minHeight: min(363, height))
             } else {
                 VStack(alignment: .leading, spacing: 13) {
-                    Text("以下是 “\(query.text)” 的搜索结果").miFont(13).lineLimit(1)
+                    Text("以下是 “\(query.text)” 的搜索结果").miFont(13)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 8).frame(minHeight: 34)
+                        .browserEdgeBlur()
                     grid(for: .search, minHeight: height - 47, query: query)
                 }
             }
@@ -433,11 +473,11 @@ struct BrowserView: View {
                     Button { store.choose() } label: {
                         Label("导入漫画", systemImage: "plus").padding(.horizontal, 12)
                     }.buttonStyle(.glassCapsuleProminent).controlSize(.large)
-                    Button("从云添加…") { store.panel = .cloudImport(nil) }
-                    Button("局域网传书…") { store.panel = .localTransfer }
+                    Button("从云添加") { store.panel = .cloudImport(nil) }
+                    Button("局域网传书") { store.panel = .localTransfer }
                     Text("或将文件、文件夹拖到这里").foregroundStyle(.secondary)
                 }
-            }.frame(maxWidth: .infinity, minHeight: max(0, minHeight))
+            }.browserEdgeBlur().frame(maxWidth: .infinity, minHeight: max(0, minHeight))
         } else {
             LazyVGrid(columns: list ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 96, maximum: 120), spacing: 24)],
                       alignment: .leading, spacing: list ? 12 : 8) {
@@ -446,7 +486,7 @@ struct BrowserView: View {
                         if isSearch { store.recordSearch() }
                         store.panel = .book(book.id)
                     } label: {
-                        BookCell(book: book, list: list, query: query)
+                        BookCell(book: book, list: list, query: query).browserEdgeBlur()
                     }
                     .buttonStyle(.plain)
                     .onDrag {
@@ -459,8 +499,8 @@ struct BrowserView: View {
                     ))
                     .contextMenu {
                         Button("继续阅读") { store.open(book.current) }
-                        Button("从本机追加卷册…") { store.choose(addingTo: book.id) }
-                        Button("从云追加卷册…") { store.panel = .cloudImport(book.id) }
+                        Button("从本机追加卷册") { store.choose(addingTo: book.id) }
+                        Button("从云追加卷册") { store.panel = .cloudImport(book.id) }
                         Button("编辑与匹配书籍信息") { store.panel = .edit(book.id) }
                         if store.canQueueForSync(book) {
                             Button("加入云同步") { store.syncBook(book) }
@@ -470,9 +510,43 @@ struct BrowserView: View {
                         }
                     }
                 }
-            }.padding(.bottom, 28)
+            }
         }
     }
+}
+
+private struct BrowserScrollEdge: ViewModifier {
+    static let top: CGFloat = 38
+    static let bottom: CGFloat = 40
+    static let viewport = "browserViewport"
+
+    @Environment(\.pixelLength) private var pixelLength
+
+    func body(content: Content) -> some View {
+        let top = Self.top
+        let bottom = Self.bottom
+        let coordinateSpace = Self.viewport
+        let sampleStep = pixelLength
+        return content.visualEffect { effect, geometry in
+            // The scroll view's named frame includes the content margins and matches the fade overlay.
+            let viewport = geometry.bounds(of: .named(coordinateSpace)) ?? .zero
+            let height = geometry.size.height
+            let touchesTop = viewport.minY < height && viewport.minY + top > 0
+            let touchesBottom = viewport.maxY > 0 && viewport.maxY - bottom < height
+            let enabled = viewport.height > 0 && (touchesTop || touchesBottom)
+            let bounds = Shader.Argument.float2(viewport.minY, viewport.maxY)
+            let insets = Shader.Argument.float2(top, bottom)
+            return effect
+                .layerEffect(ShaderLibrary.browserEdgeGaussian(bounds, insets, .float(sampleStep), .float2(1, 0)),
+                             maxSampleOffset: CGSize(width: 12, height: 0), isEnabled: enabled)
+                .layerEffect(ShaderLibrary.browserEdgeGaussian(bounds, insets, .float(sampleStep), .float2(0, 1)),
+                             maxSampleOffset: CGSize(width: 0, height: 12), isEnabled: enabled)
+        }
+    }
+}
+
+extension View {
+    func browserEdgeBlur() -> some View { modifier(BrowserScrollEdge()) }
 }
 
 private struct BookCell: View {

@@ -66,7 +66,7 @@ final class Library {
     var syncing = false
     var lastSyncAttempt = Date.distantPast
     var syncTask: Task<Void, Never>?
-    var busyLabel = "正在读取漫画…"
+    var busyLabel = "正在读取漫画"
     var cloudTask: Task<Void, Never>?
     var cloudDownloads = [URL: Task<Void, Error>]()
     private let index: URL
@@ -330,7 +330,7 @@ final class Library {
         importTask?.cancel()
         cloudTask?.cancel()
         cloudTask = nil
-        busyLabel = "正在读取漫画…"
+        busyLabel = "正在读取漫画"
         busy = false
     }
 

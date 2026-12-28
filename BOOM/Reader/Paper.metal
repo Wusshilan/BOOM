@@ -117,13 +117,16 @@ static float projectLeafY(float y, float sourceY, float height, float normalY) {
     return normalY >= 0 ? projected : height - projected;
 }
 
+enum FoldPass { Front, Back, Both };
+
 // Inverse projection of the cylinder onto both faces of the sheet. The
 // target spread behind the turning leaf also supplies its printed reverse.
 [[ stitchable ]] half4 paper(float2 p, SwiftUI::Layer layer, float2 size,
-                            float time, float side, float4 fold, float spread, float verso, float vertical,
-                            float page, float4 finish, texture2d<half> fibers) {
-    if (time <= 0.0) return verso > 0 ? half4(0) : layer.sample(p);
-    if (time >= 1.0) return half4(0);
+                            float time, float side, float4 fold, float spread, float pass, float vertical,
+                            float page, float4 finish, texture2d<half> texture) {
+    bool verso = int(pass) == Back;
+    if (time <= 0.0) return layer.sample(p);
+    if (time >= 1.0) return verso ? layer.sample(p) : half4(0);
     if (vertical > 0) p = p.yx;
     float2 normal = fold.xy;
     float2 corner = float2(side > 0 ? size.x : 0, normal.y < 0 ? 0 : size.y);
@@ -131,7 +134,7 @@ static float projectLeafY(float y, float sourceY, float height, float normalY) {
     float d = dot(p - corner, normal) + fold.w;
     float lift = saturate(min(time, 1.0 - time) * 14.0);
     if (d > radius + 0.5) {
-        if (verso > 0) return half4(0);
+        if (verso) return layer.sample(p);
         float shadow = 0.35 * lift * exp(-(d - radius) / (radius * 0.82 + 1.0));
         return half4(0, 0, 0, shadow);
     }
@@ -148,7 +151,7 @@ static float projectLeafY(float y, float sourceY, float height, float normalY) {
     float backX = side > 0 ? size.x - back.x : back.x;
     float leafWidth = spread > 0 ? size.x * 0.5 : size.x;
     float insetX = min(backX, leafWidth - backX);
-    if (verso > 0 && insetX <= -0.5) return half4(0);
+    if (verso && insetX <= -0.5) return layer.sample(p);
     float contactFalloff = radius * 0.42 + 1.0;
     // At seven decay lengths the remaining contact shadow is below one
     // 8-bit intensity level. The flat region needs only its original sample.
@@ -160,15 +163,17 @@ static float projectLeafY(float y, float sourceY, float height, float normalY) {
     float silhouette = smoothstep(-0.5, 0.5, radius - d);
     half alpha = half(silhouette * smoothstep(-0.5, 0.5, inset));
     half4 reverse = half4(0);
-    if (alpha > 0 && (spread == 0 || verso > 0)) {
+    if (alpha > 0 && (spread == 0 || int(pass) != Front)) {
         half3 color;
-        if (verso > 0) {
-            color = layer.sample(float2(size.x - back.x, back.y)).rgb;
+        if (spread > 0) {
+            constexpr sampler linearPage(coord::normalized, address::clamp_to_edge, filter::linear);
+            float2 reversePoint = float2(size.x - back.x, back.y);
+            color = verso ? layer.sample(reversePoint).rgb : texture.sample(linearPage, reversePoint / size).rgb;
         } else {
             float2 point = vertical > 0 ? back.yx : back;
             half3 base = half3(0.985h, 0.974h, 0.95h);
             if (finish.x >= 0) {
-                PaperStock reverseStock = stock(point, page, finish, fibers);
+                PaperStock reverseStock = stock(point, page, finish, texture);
                 base = saturate(reverseStock.color + reverseStock.relief);
             }
             color = mix(base, layer.sample(point).rgb, 0.11h);
@@ -178,7 +183,8 @@ static float projectLeafY(float y, float sourceY, float height, float normalY) {
         color = mix(color * half(0.67 + 0.33 * light), half3(1.0, 0.995, 0.97), 0.8h * rim);
         reverse = half4(color * alpha, alpha);
     }
-    if (verso > 0 || alpha >= 1) return reverse;
+    if (alpha >= 1) return reverse;
+    if (verso) return reverse + (1.0h - alpha) * layer.sample(p);
 
     bool fixedHalf = spread > 0 && (p.x - size.x * 0.5) * side < 0;
     half4 front;
@@ -197,5 +203,6 @@ static float projectLeafY(float y, float sourceY, float height, float normalY) {
     // stationary page underneath a spread. All colors use premultiplied alpha.
     float contact = 0.28 * lift * exp(min(0.0, inset) / contactFalloff);
     front.rgb *= half(1.0 - contact);
-    return reverse + (1.0h - reverse.a) * front;
+    // A separate reverse pass needs the same antialiased cutout in the front.
+    return reverse + (1.0h - alpha) * front;
 }

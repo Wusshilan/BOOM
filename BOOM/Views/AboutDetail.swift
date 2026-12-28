@@ -36,6 +36,8 @@ struct AboutDetail: View {
     }
 
     @ViewBuilder private var changes: some View {
+        changeGroup("Version 0.2.2", ReleaseNotes.version022Features, heading: "新增")
+        changeGroup("Version 0.2.2", ReleaseNotes.version022Fixes, heading: "修复")
         changeGroup("Version 0.2.1", ReleaseNotes.version021)
         changeGroup("Version 0.2.0", ReleaseNotes.version020)
         changeGroup("Version 0.1.8", ReleaseNotes.version018)
@@ -53,8 +55,8 @@ struct AboutDetail: View {
         ])
     }
 
-    private func changeGroup(_ version: String, _ entries: [String]) -> some View {
-        PreferenceGroup(version) {
+    private func changeGroup(_ version: String, _ entries: [String], heading: String? = nil) -> some View {
+        PreferenceGroup(heading.map { "\(version) · \(AppText.string($0))" } ?? version) {
             ForEach(entries, id: \.self) { entry in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("•").accessibilityHidden(true)

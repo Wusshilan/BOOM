@@ -124,11 +124,11 @@ struct OnboardingView: View {
         let folder = store.libraryFolder
         return VStack(alignment: .leading, spacing: 14) {
             ImportOption(symbol: "folder.badge.gearshape",
-                         title: folder == nil ? "设置书库文件夹…" : "更改书库文件夹…",
+                         title: folder == nil ? "设置书库文件夹" : "更改书库文件夹",
                          detail: "启动时自动扫描这个文件夹，按子文件夹整理漫画。",
                          action: store.chooseLibraryFolder)
             ImportOption(symbol: "square.and.arrow.down",
-                         title: "导入文件夹或文件…",
+                         title: "导入文件夹或文件",
                          detail: "只导入这次选中的漫画，可多选。不会更改书库文件夹。") {
                 store.choose()
             }

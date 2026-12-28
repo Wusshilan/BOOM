@@ -17,7 +17,7 @@ struct LocalTransferView: View {
                 Text(problem).miFont(13).foregroundStyle(.secondary)
                 Button("重试", action: start).buttonStyle(.glassCapsule)
             } else if links.isEmpty {
-                ProgressView("正在开启传书…").controlSize(.small)
+                ProgressView("正在开启传书").controlSize(.small)
             } else if let link = selectedLink {
                 HStack(alignment: .center, spacing: 20) {
                     TransferQRCode(link: link)

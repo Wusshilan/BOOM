@@ -5,35 +5,57 @@ struct WebDAVConnection: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var name: String
     let location: WebDAVLocation
+    var credentialID: UUID? = nil
+
+    var passwordID: UUID { credentialID ?? id }
 }
 
-struct WebDAVEntry: Identifiable, Sendable {
+struct CloudEntry: Identifiable, Sendable {
     let path: [String]
     let directory: Bool
+    var fileID: Int64? = nil
     var id: [String] { path }
     var name: String { path.last ?? "" }
 }
 
+enum CloudCredentialIssue: LocalizedError {
+    case webDAVPasswordUnavailable, webDAVPasswordRejected
+    case baiduAuthorizationUnavailable, baiduAuthorizationExpired, baiduAuthorizationRejected
+
+    var errorDescription: String? {
+        switch self {
+        case .webDAVPasswordUnavailable: "无法读取应用密码，请在云盘设置中重新输入。"
+        case .webDAVPasswordRejected: "账号或应用密码无效。"
+        case .baiduAuthorizationUnavailable: "无法读取百度网盘授权，请在云盘设置中重新授权。"
+        case .baiduAuthorizationExpired: "百度网盘授权已过期，请重新授权。"
+        case .baiduAuthorizationRejected: "百度网盘授权已失效，请重新授权。"
+        }
+    }
+}
+
 enum CloudPassword {
-    private static func query(_ id: UUID) -> [String: Any] {
+    static let webDAV = "app.boom.localreader.webdav"
+    static let baidu = "app.boom.localreader.baidu"
+
+    private static func query(_ id: UUID, service: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "app.boom.localreader.webdav",
+         kSecAttrService as String: service,
          kSecAttrAccount as String: id.uuidString]
     }
 
-    static func read(_ id: UUID) throws -> String {
-        var lookup = query(id)
+    static func read(_ id: UUID, service: String = webDAV) throws -> String {
+        var lookup = query(id, service: service)
         lookup[kSecReturnData as String] = true
         var result: CFTypeRef?
         guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data, let password = String(data: data, encoding: .utf8) else {
-            throw ReadingIssue("无法读取应用密码，请在云盘设置中重新输入。")
+            throw CloudCredentialIssue.webDAVPasswordUnavailable
         }
         return password
     }
 
-    static func save(_ password: String, for id: UUID) throws {
-        let lookup = query(id)
+    static func save(_ password: String, for id: UUID, service: String = webDAV) throws {
+        let lookup = query(id, service: service)
         let data = Data(password.utf8)
         let status = SecItemUpdate(lookup as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecSuccess { return }
@@ -45,8 +67,8 @@ enum CloudPassword {
         throw ReadingIssue("无法将应用密码保存到钥匙串。")
     }
 
-    static func remove(_ id: UUID) {
-        SecItemDelete(query(id) as CFDictionary)
+    static func remove(_ id: UUID, service: String = webDAV) {
+        SecItemDelete(query(id, service: service) as CFDictionary)
     }
 }
 
@@ -103,7 +125,7 @@ struct WebDAV: Sendable {
         let code = http.statusCode
         guard allowed.contains(code) else {
             switch code {
-            case 401: throw ReadingIssue("账号或应用密码无效。")
+            case 401: throw CloudCredentialIssue.webDAVPasswordRejected
             case 403: throw ReadingIssue("云盘拒绝操作，请检查目录授权与账号权益。")
             case 404: throw ReadingIssue("找不到云端目录或文件。")
             case 301...308: throw ReadingIssue("服务器要求重定向，请填写最终的 WebDAV 地址。")
@@ -114,7 +136,7 @@ struct WebDAV: Sendable {
         return code
     }
 
-    func list(_ path: [String] = []) async throws -> [WebDAVEntry] {
+    func list(_ path: [String] = []) async throws -> [CloudEntry] {
         var request = try request("PROPFIND", path, directory: true)
         request.setValue("1", forHTTPHeaderField: "Depth")
         request.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
@@ -139,7 +161,7 @@ struct WebDAV: Sendable {
                   components.count == folder.count + 1 else { return nil }
             let relative = Array(components.dropFirst(root.count))
             guard seen.insert(relative).inserted else { return nil }
-            return WebDAVEntry(path: relative, directory: entry.directory)
+            return CloudEntry(path: relative, directory: entry.directory)
         }.sorted {
             if $0.directory != $1.directory { return $0.directory }
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending

@@ -5,9 +5,15 @@ struct WebDAVLocation: Codable, Hashable, Sendable {
     let username: String
 }
 
+struct BaiduFile: Codable, Hashable, Sendable {
+    let account: Int64
+    let fileID: Int64
+}
+
 struct CloudFile: Codable, Hashable, Sendable {
-    let location: WebDAVLocation
+    let location: WebDAVLocation?
     let path: [String]
+    var baidu: BaiduFile? = nil
     var name: String { path.last ?? "漫画" }
 }
 

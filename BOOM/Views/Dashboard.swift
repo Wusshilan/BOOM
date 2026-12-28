@@ -13,7 +13,6 @@ struct Dashboard: View {
         let columns = DashboardColumns(leftWidth: leftWidth, rightWidth: available - leftWidth, gap: gap)
         ReadingDashboard(columns: narrow ? nil : columns, showActivity: showActivity)
             .frame(width: width, alignment: .leading)
-            .padding(.bottom, 32)
     }
 }
 
@@ -29,7 +28,7 @@ struct DashboardHeading: View {
     init(_ title: String) { self.title = title }
 
     var body: some View {
-        Text(title).miFont(15, .semibold).frame(minHeight: 26)
+        Text(title).miFont(15, .semibold).frame(minHeight: 26).browserEdgeBlur()
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -39,7 +38,7 @@ extension View {
 
     func dashboardSurface(_ color: Color) -> some View {
         padding(15).frame(maxWidth: .infinity, alignment: .leading)
-            .background(color, in: RoundedRectangle(cornerRadius: 14))
+            .background { RoundedRectangle(cornerRadius: 14).fill(color).browserEdgeBlur() }
     }
 }
 

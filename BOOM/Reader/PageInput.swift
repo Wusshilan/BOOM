@@ -16,6 +16,7 @@ struct PageInput: NSViewRepresentable {
     var seek: (CGPoint) -> Void
     var endSeeking: (CGPoint) -> Void
     var verticalTurning = false
+    var generation = 0
     var swipe: ((Swipe) -> Bool)? = nil
     var pullBookmark: ((BookmarkPull, CGPoint) -> Bool)? = nil
     var releasesTapImmediately: (CGPoint) -> Bool = { _ in false }
@@ -27,8 +28,8 @@ struct PageInput: NSViewRepresentable {
     }
 
     enum Swipe {
-        case changed(distance: CGFloat)
-        case ended(distance: CGFloat, speed: CGFloat)
+        case changed(distance: CGFloat, across: CGFloat)
+        case ended(distance: CGFloat, across: CGFloat, speed: CGFloat)
         case cancelled
     }
 
@@ -44,8 +45,7 @@ struct PageInput: NSViewRepresentable {
     final class InputView: NSView {
         var events: PageInput?
         var previous = CGPoint.zero
-        var timestamp = 0.0
-        var speed: CGFloat = 0
+        private var velocity = ReaderTurnVelocity()
         var distance: CGFloat?
         var lastDirect = -1.0
         var wheel: CGFloat = 0
@@ -53,7 +53,7 @@ struct PageInput: NSViewRepresentable {
         var lastScroll = -1.0
         var inContact = false
         private var swipeDistance = CGSize.zero
-        private var swipeSpeed: CGFloat = 0
+        private var swipeGeneration: Int?
         private var swipeClaimed = false
         private var bookmarkClaimed = false
         private var scrollOrigin = CGPoint.zero
@@ -94,8 +94,7 @@ struct PageInput: NSViewRepresentable {
             seeking = false
             moved = false
             previous = p
-            timestamp = time
-            speed = 0
+            velocity.reset(at: time)
             inContact = true
             events?.down(p)
             if events?.holdToSeekEnabled == true {
@@ -113,20 +112,18 @@ struct PageInput: NSViewRepresentable {
             guard inContact else { return }
             if seeking { events?.seek(p); return }
             guard events?.canInteract() == true else { abortContact(); return }
+            velocity.record(verticalTurning ? p.y - previous.y : p.x - previous.x, at: time)
+            previous = p
             let travel = hypot(p.x - pressOrigin.x, p.y - pressOrigin.y)
-            // Don't start a pan or a curl while this can still become a long press.
+            // Preserve small long-press jitter, but claim a clear turn without
+            // also waiting for the larger cross-axis hold tolerance.
             if hold != nil {
-                guard travel > ReaderGestures.holdTolerance else { return }
+                let along = verticalTurning ? p.y - pressOrigin.y : p.x - pressOrigin.x
+                guard abs(along) > ReaderTurnGesture.activationDistance || travel > ReaderGestures.holdTolerance else { return }
                 hold?.cancel()
                 hold = nil
             }
-            if travel >= 5 { moved = true }
-            if time > timestamp {
-                let movement = verticalTurning ? p.y - previous.y : p.x - previous.x
-                speed = movement / (time - timestamp)
-                timestamp = time
-                previous = p
-            }
+            if travel >= ReaderTurnGesture.activationDistance { moved = true }
             events?.drag(p)
         }
 
@@ -160,7 +157,9 @@ struct PageInput: NSViewRepresentable {
                     DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: action)
                 }
             } else {
-                events?.up(p, time - timestamp > 0.10 ? 0 : speed)
+                let finalDelta = verticalTurning ? p.y - previous.y : p.x - previous.x
+                if finalDelta != 0 { velocity.record(finalDelta, at: time) }
+                events?.up(p, velocity.value(at: time))
             }
         }
 
@@ -227,12 +226,22 @@ struct PageInput: NSViewRepresentable {
             let elapsed = event.timestamp - lastScroll
             if phase == .began || (phase.isEmpty && event.momentumPhase.isEmpty && elapsed > 0.22) {
                 cancelSwipe()
+                swipeGeneration = events?.generation
                 wheel = 0
                 didTurn = false
                 swipeDistance = .zero
-                swipeSpeed = 0
+                velocity.reset()
                 crossAxisScroll = false
                 scrollOrigin = point(event)
+            }
+            // A resize, focus change or new reading mode invalidates the
+            // complete sequence, including an unclaimed swipe's final event.
+            if let swipeGeneration, swipeGeneration != events?.generation,
+               !phase.isEmpty || !event.momentumPhase.isEmpty {
+                swipeClaimed = false
+                bookmarkClaimed = false
+                swipeDistance = .zero
+                return
             }
             if phase.contains(.cancelled) {
                 cancelSwipe()
@@ -243,17 +252,20 @@ struct PageInput: NSViewRepresentable {
                 if phase.contains(.ended) {
                     swipeDistance.width += along
                     swipeDistance.height += across
+                    if along != 0 { velocity.record(along, at: event.timestamp) }
                 }
                 let distance = swipeDistance.width
                 if bookmarkClaimed {
                     _ = events?.pullBookmark?(.ended(distance: swipeDistance.height), scrollOrigin)
                     bookmarkClaimed = false
                 } else if swipeClaimed {
-                    _ = events?.swipe?(.ended(distance: distance, speed: elapsed > 0.10 ? 0 : swipeSpeed))
+                    _ = events?.swipe?(.ended(distance: distance, across: swipeDistance.height,
+                                              speed: velocity.value(at: event.timestamp)))
                     swipeClaimed = false
                 } else if !didTurn && !crossAxisScroll &&
                             ReaderTurnGesture.starts(along: abs(distance), across: swipeDistance.height) {
-                    didTurn = events?.swipe?(.ended(distance: distance, speed: 0)) == true
+                    didTurn = events?.swipe?(.ended(distance: distance, across: swipeDistance.height,
+                                                   speed: velocity.value(at: event.timestamp))) == true
                 }
                 swipeDistance = .zero
                 if phase.contains(.ended) { return }
@@ -264,15 +276,14 @@ struct PageInput: NSViewRepresentable {
                phase == .began || phase == .changed {
                 swipeDistance.width += along
                 swipeDistance.height += across
-                if elapsed > 0 && elapsed < 0.10 {
-                    swipeSpeed = swipeSpeed * 0.45 + (along / elapsed) * 0.55
-                }
+                velocity.record(along, at: event.timestamp)
                 let distance = abs(swipeDistance.width)
                 let crossDistance = abs(swipeDistance.height)
                 if !swipeClaimed && crossDistance > 6 && crossDistance > distance { crossAxisScroll = true }
-                if swipeClaimed || (!didTurn && !crossAxisScroll &&
-                                    ReaderTurnGesture.starts(along: distance, across: crossDistance)) {
-                    if events?.swipe?(.changed(distance: swipeDistance.width)) == true {
+                let tracking = ReaderTurnGesture.starts(along: distance, across: crossDistance) ||
+                    (distance >= ReaderTurnGesture.previewDistance && distance >= 2 * crossDistance)
+                if swipeClaimed || (!didTurn && !crossAxisScroll && tracking) {
+                    if events?.swipe?(.changed(distance: swipeDistance.width, across: swipeDistance.height)) == true {
                         swipeClaimed = true
                         didTurn = true
                         return
@@ -291,7 +302,10 @@ struct PageInput: NSViewRepresentable {
                     return
                 }
             }
-            if event.momentumPhase.isEmpty && abs(along) > abs(across) {
+            // Phased trackpad input can still reverse or cancel, even when
+            // animations are off or the destination has not finished loading.
+            let wheelInput = phase.isEmpty || !event.hasPreciseScrollingDeltas || events?.swipe == nil
+            if wheelInput && event.momentumPhase.isEmpty && abs(along) > abs(across) {
                 wheel += along
                 if !didTurn && abs(wheel) > 46 {
                     let delta = verticalTurning ? CGSize(width: x, height: wheel) : CGSize(width: wheel, height: y)
@@ -339,84 +353,65 @@ struct PageInput: NSViewRepresentable {
 
 struct ReaderPinchInput: NSViewRepresentable {
     let canClose: () -> Bool
+    let atMinimumZoom: () -> Bool
+    let progress: (CGFloat) -> Void
     let close: () -> Void
 
     func makeNSView(context: Context) -> MonitorView { MonitorView() }
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.canClose = canClose
+        view.atMinimumZoom = atMinimumZoom
+        view.progress = progress
         view.close = close
     }
 
     final class MonitorView: NSView {
         var canClose: () -> Bool = { false }
+        var atMinimumZoom: () -> Bool = { false }
+        var progress: (CGFloat) -> Void = { _ in }
         var close: () -> Void = {}
         private var monitor: Any?
         private var pinch = ReaderClosePinch()
-        private weak var touchHost: NSView?
-        private var previousTouchTypes: NSTouch.TouchTypeMask = []
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
-            touchHost?.allowedTouchTypes = previousTouchTypes
-            touchHost = nil
-            pinch = ReaderClosePinch()
+            pinch.cancel()
             super.viewWillMove(toWindow: newWindow)
         }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window else { return }
-            if let host = window.contentView {
-                touchHost = host
-                previousTouchTypes = host.allowedTouchTypes
-                host.allowedTouchTypes.insert(.indirect)
-            }
-            // AppKit gesture recognizers accept direct touches only. Observe trackpad touches
-            // before either the paginated view or the scroll view receives the gesture.
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.gesture, .magnify, .scrollWheel]) { [weak self] event in
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .magnify) { [weak self] event in
                 guard let self else { return event }
                 return self.handle(event)
             }
         }
 
         private func handle(_ event: NSEvent) -> NSEvent? {
-            guard let window, window.isKeyWindow, event.window == nil || event.window === window else {
-                if pinch.isTracking { pinch.cancel() }
-                return event
-            }
+            guard let window, event.window == nil || event.window === window else { return event }
             let point = event.window == nil ? window.mouseLocationOutsideOfEventStream : event.locationInWindow
-            let eligible = bounds.contains(convert(point, from: nil)) && canClose()
-            if event.type != .gesture {
-                if event.phase.contains(.ended) || event.phase.contains(.cancelled) { return event }
-                return eligible && pinch.isTracking ? nil : event
-            }
-            let touches = event.allTouches().filter { $0.type == .indirect }
-            guard !touches.isEmpty else { return event }
-            let active = touches.filter { $0.phase.intersection(.touching) != [] }
-            if active.isEmpty {
-                _ = pinch.update([:])
-                return event
-            }
-            guard eligible, !touches.contains(where: { $0.phase == .cancelled }) else {
+            let eligible = window.isKeyWindow && bounds.contains(convert(point, from: nil)) && canClose()
+            if !eligible || !event.phase.intersection([.ended, .cancelled]).isEmpty {
+                let commit = eligible && event.phase.contains(.ended) && pinch.shouldClose
+                let hadProgress = pinch.progress > 0
                 pinch.cancel()
+                if commit {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, let window = self.window else { return }
+                        if window.isKeyWindow && self.canClose() { self.close() }
+                        else { self.progress(0) }
+                    }
+                } else if hadProgress { progress(0) }
                 return event
             }
-            let fingers = active.compactMap { touch -> (AnyHashable, CGPoint)? in
-                guard let id = touch.identity as? NSObject, touch.deviceSize.width > 0 else { return nil }
-                let position = touch.normalizedPosition
-                let aspect = touch.deviceSize.height / touch.deviceSize.width
-                return (AnyHashable(id), CGPoint(x: position.x, y: position.y * aspect))
-            }
-            if pinch.update(Dictionary(fingers, uniquingKeysWith: { first, _ in first })) {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.canClose() else { return }
-                    self.close()
-                }
-                return nil
-            }
+            if event.phase.contains(.began) { pinch.begin(eligible: atMinimumZoom()) }
+            let previous = pinch.progress
+            _ = pinch.update(magnification: event.magnification)
+            if pinch.progress != previous { progress(pinch.progress) }
             return event
         }
     }

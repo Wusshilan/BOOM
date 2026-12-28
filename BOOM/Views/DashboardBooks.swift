@@ -26,8 +26,8 @@ struct DashboardBooks: View {
                 panel("继续阅读") {
                     featured(first).dashboardSurface(Color.card.opacity(0.65))
                     ForEach(inProgress.dropFirst().prefix(3)) { book in
-                        Divider()
-                        continuation(book)
+                        Divider().browserEdgeBlur()
+                        continuation(book).browserEdgeBlur()
                     }
                 }
             } else if let book = featuredBook {
@@ -64,7 +64,7 @@ struct DashboardBooks: View {
                         }
                     }
                     ForEach(visible) { suggestion in
-                        Divider()
+                        Divider().browserEdgeBlur()
                         suggestionCard(suggestion)
                     }
                 }
@@ -84,8 +84,8 @@ struct DashboardBooks: View {
             HStack(spacing: 12) {
                 Image(nsImage: icon.image).resizable().frame(width: 48, height: 48).accessibilityHidden(true)
                 Text("把漫画拖到这里").miFont(15, .semibold)
-            }
-            Button("选择文件或文件夹…") { store.choose() }.buttonStyle(.glassCapsuleProminent)
+            }.browserEdgeBlur()
+            Button("选择文件或文件夹") { store.choose() }.buttonStyle(.glassCapsuleProminent)
         }
     }
 
@@ -95,11 +95,11 @@ struct DashboardBooks: View {
         return HStack(alignment: .center, spacing: 13) {
             detailsCover(book, volume: volume, width: coverWidth, height: 1.5 * coverWidth)
             VStack(alignment: .leading, spacing: 8) {
-                Text(book.info.title).miFont(17, .semibold).lineLimit(2)
+                Text(book.info.title).miFont(17, .semibold).lineLimit(2).browserEdgeBlur()
                 VStack(alignment: .leading, spacing: 2) {
                     Text(book.label(volume))
                     Text("第 \(volume.page + 1) / \(volume.count) 页").monospacedDigit()
-                }.miFont(11).foregroundStyle(.secondary)
+                }.miFont(11).foregroundStyle(.secondary).browserEdgeBlur()
                 Button { store.open(volume, at: volume.completed ? 0 : nil) } label: {
                     Text(action(for: book, volume: volume)).miFont(13, .regular)
                 }.buttonStyle(.glassCapsuleProminent)
@@ -146,14 +146,14 @@ struct DashboardBooks: View {
                             }
                         Text(book.info.title).miFont(11, .medium).lineLimit(2)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).help(book.info.title)
+                }.buttonStyle(.plain).help(book.info.title).browserEdgeBlur()
             }
         }
     }
 
     private func detailsCover(_ book: Book, volume: Volume, width: CGFloat, height: CGFloat) -> some View {
         Button { store.panel = .book(book.id) } label: {
-            Cover(volume: volume).frame(width: width, height: height)
+            Cover(volume: volume).frame(width: width, height: height).browserEdgeBlur()
         }.buttonStyle(.plain).accessibilityLabel("\(book.info.title)详情")
     }
 
@@ -164,8 +164,9 @@ struct DashboardBooks: View {
         return HStack(alignment: .top, spacing: 11) {
             detailsCover(book, volume: target, width: 44, height: 66)
             VStack(alignment: .leading, spacing: 5) {
-                Text(book.info.title).miFont(13, .semibold).lineLimit(2)
-                Text(suggestion.reason.text).miFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(book.info.title).miFont(13, .semibold).lineLimit(2).browserEdgeBlur()
+                Text(suggestion.reason.text).miFont(11).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).browserEdgeBlur()
                 Button(action(for: book, volume: volume)) {
                     store.open(target, at: volume.completed ? 0 : nil)
                 }.buttonStyle(.link).miFont(11).padding(.top, 3)

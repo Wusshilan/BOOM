@@ -53,7 +53,7 @@ struct PreferencesView: View {
                         .buttonStyle(.glass).buttonBorderShape(.circle)
                         .help("返回关于").accessibilityLabel("返回关于")
                     }
-                    PanelTitle(aboutPage?.rawValue ?? section.rawValue)
+                    PanelTitle(aboutPage?.rawValue ?? section.rawValue, showsCloseButton: aboutPage == nil)
                 }
                 .frame(height: 40)
                 .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)

@@ -4,7 +4,7 @@ struct ReaderGestures: DynamicProperty {
     @AppStorage("readerDoubleTapZoom") var doubleTapZoom = true
     @AppStorage("readerHoldToSeek") var holdToSeek = true
     @AppStorage("readerHoldToAdjustBrightness") var holdToAdjustBrightness = true
-    @AppStorage("readerThreeFingerPinchToClose") var threeFingerPinchToClose = true
+    @AppStorage("readerThreeFingerPinchToClose") var pinchToClose = true
 
     static let holdDuration = 0.38
     static let holdTolerance: CGFloat = 8
@@ -32,7 +32,7 @@ struct ReaderGestureControls: View {
                 Toggle("长按左右拖动进度", isOn: gestures.$holdToSeek)
             }
             Toggle("长按上下调整亮度", isOn: gestures.$holdToAdjustBrightness)
-            Toggle("三指捏合关闭漫画", isOn: gestures.$threeFingerPinchToClose)
+            Toggle("双指捏合关闭漫画", isOn: gestures.$pinchToClose)
         }
         .toggleStyle(.switch).controlSize(.small)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,44 +40,22 @@ struct ReaderGestureControls: View {
 }
 
 struct ReaderClosePinch {
-    private var start = [AnyHashable: CGPoint]()
-    private var waitingForRelease = false
-    var isTracking: Bool { !start.isEmpty }
+    private var scale: CGFloat?
 
-    mutating func update(_ fingers: [AnyHashable: CGPoint]) -> Bool {
-        guard fingers.count == 3 else {
-            if fingers.isEmpty { self = Self() }
-            else if isTracking || fingers.count > 3 { cancel() }
-            return false
-        }
-        guard !waitingForRelease else { return false }
-        if start.isEmpty {
-            start = fingers
-            return false
-        }
-        guard start.keys == fingers.keys else { cancel(); return false }
-        let original = spans(in: start)
-        let current = spans(in: fingers)
-        let before = original.reduce(0, +)
-        let after = current.reduce(0, +)
-        // Reject motion that leaves the triangle the same size or moves only one edge.
-        guard before - after >= 0.055, after <= before * 0.72,
-              zip(original, current).filter({ $1 < $0 * 0.85 }).count >= 2 else { return false }
-        cancel()
+    mutating func begin(eligible: Bool) { scale = eligible ? 1 : nil }
+
+    var progress: CGFloat { min(1, max(0, (1 - (scale ?? 1)) / 0.45)) }
+    var shouldClose: Bool { (scale ?? 1) <= 0.78 }
+
+    mutating func update(magnification: CGFloat) -> Bool {
+        guard let scale else { return false }
+        let next = scale * (1 + magnification)
+        if next > 1.02 { cancel(); return false }
+        self.scale = next
         return true
     }
 
-    mutating func cancel() {
-        start.removeAll()
-        waitingForRelease = true
-    }
-
-    private func spans(in fingers: [AnyHashable: CGPoint]) -> [CGFloat] {
-        let points = start.keys.compactMap { fingers[$0] }
-        return [(0, 1), (0, 2), (1, 2)].map { a, b in
-            hypot(points[a].x - points[b].x, points[a].y - points[b].y)
-        }
-    }
+    mutating func cancel() { scale = nil }
 }
 
 enum ReaderHoldDragAxis: Equatable {
@@ -106,16 +84,67 @@ enum ReaderBrightness {
     }
 }
 
-enum ReaderTurnGesture {
+struct ReaderTurnGesture {
     static let activationDistance: CGFloat = 6
+    static let previewDistance: CGFloat = 3
+
+    let fromTrackpad: Bool
+    let travel: CGFloat
+    let crossScale: CGFloat
+
+    init(span: CGFloat, fromTrackpad: Bool, singleCurl: Bool) {
+        self.fromTrackpad = fromTrackpad
+        // A trackpad has a fixed physical stroke even in a full-screen reader.
+        let span = max(1, span)
+        let stroke = fromTrackpad ? min(span, 480) : span
+        crossScale = span / stroke
+        // The back of a single sheet still has to clear the opposite edge
+        // after the grabbed tip has traversed the viewport.
+        travel = stroke * (singleCurl ? 2 : 1)
+    }
 
     static func starts(along: CGFloat, across: CGFloat) -> Bool {
         along >= activationDistance && along > abs(across)
     }
 
-    static func commits(distance: CGFloat) -> Bool {
-        // Once a swipe starts, only returning close to the origin cancels it.
-        distance >= activationDistance * 0.5
+    func fraction(_ distance: CGFloat) -> CGFloat {
+        min(1, max(0, distance / travel))
+    }
+
+    static func commits(distance: CGFloat, speed: CGFloat = 0, dragSpan: CGFloat? = nil) -> Bool {
+        guard distance >= activationDistance, speed > -220 else { return false }
+        // A short, deliberate two-finger swipe should still turn one page.
+        guard let dragSpan else { return true }
+        let threshold = min(240, dragSpan * 0.25)
+        return distance >= threshold || speed >= 560 || distance + speed * 0.14 >= threshold
+    }
+}
+
+struct ReaderTurnVelocity {
+    private var time: TimeInterval?
+    private var speed: CGFloat = 0
+
+    mutating func reset(at timestamp: TimeInterval? = nil) {
+        time = timestamp
+        speed = 0
+    }
+
+    mutating func record(_ delta: CGFloat, at timestamp: TimeInterval) {
+        defer { time = timestamp }
+        guard let time, timestamp > time, timestamp - time <= 0.1 else {
+            speed = 0
+            return
+        }
+        let elapsed = timestamp - time
+        let sample = delta / max(1.0 / 240, elapsed)
+        // Change direction immediately. Smooth only the speed used on release.
+        let weight = sample * speed < 0 ? 1 : 1 - exp(-elapsed / 0.018)
+        speed += (sample - speed) * weight
+    }
+
+    func value(at timestamp: TimeInterval) -> CGFloat {
+        guard let time, timestamp - time <= 0.1 else { return 0 }
+        return speed
     }
 }
 
@@ -123,12 +152,18 @@ enum ReaderCurlGeometry {
     static func travel(progress: CGFloat, span: CGFloat, crossSpan: CGFloat, spread: Bool,
                        corner: CGFloat, crossTravel: CGFloat?) -> CGSize {
         let t = min(1, max(0, progress))
-        let finish = max(0, (t - 0.60) / 0.40)
-        // Keep the tip on the gesture's trajectory until the sheet needs to clear the far edge.
-        let along = span * (spread ? t : t + finish * finish * finish)
-        let taper = min(1, (1 - t) / 0.30)
-        let limit = min(along * 0.78, crossSpan * 0.25) * taper
-        let cross = crossTravel.map { min(limit, max(-limit, -$0)) } ?? corner * limit * taper
+        let length = span * (spread ? 1 : 2)
+        let along = length * t
+        let run = min(along, length - along)
+        let limit = min(run * 0.55, crossSpan * 0.25)
+        guard let crossTravel else {
+            return CGSize(width: along, height: corner * limit * sin(.pi * t))
+        }
+        // Pivot at the grab height. Near either end of the turn, a single
+        // point of perpendicular motion must not swing the far corner wide.
+        let overhang = crossSpan * (1 + (crossTravel > 0 ? corner : -corner)) / 2
+        let tilt = min(limit, along * run / max(1, 3 * overhang))
+        let cross = min(tilt, max(-tilt, -crossTravel))
         return CGSize(width: along, height: cross)
     }
 }

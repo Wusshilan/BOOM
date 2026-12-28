@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BookTitle: View {
     @Environment(\.typeScale) private var typeScale
+    private static let brandScale: CGFloat = 2.0 / 3.0
 
     let info: BookInfo
     let size: CGFloat
@@ -20,9 +21,10 @@ struct BookTitle: View {
                     if let brand, let image = NSImage(named: "Brand-\(brand.id)"), image.size.height > 0, image.size.width > 0 {
                         logoView(image, aspectRatio: image.size.width / image.size.height)
                     } else if let brand {
-                        Text(brand.badgeText).miFont(max(8, size * 0.56), .semibold)
-                            .lineLimit(1).padding(.horizontal, 4).padding(.vertical, 2)
-                            .frame(maxWidth: maxLogoWidth).fixedSize()
+                        Text(brand.badgeText).miFont(max(8, size * 0.56) * Self.brandScale, .semibold)
+                            .lineLimit(1)
+                            .padding(.horizontal, 4 * Self.brandScale).padding(.vertical, 2 * Self.brandScale)
+                            .frame(maxWidth: maxLogoWidth * Self.brandScale).fixedSize()
                             .foregroundStyle(.secondary).background(.secondary.opacity(0.12), in: Capsule())
                             .accessibilityHidden(true)
                     } else {
@@ -44,7 +46,7 @@ struct BookTitle: View {
     }
 
     private func logoView(_ image: NSImage, aspectRatio: CGFloat) -> some View {
-        let height = min(size * 1.15 * typeScale, maxLogoWidth / aspectRatio)
+        let height = min(size * 1.15 * typeScale, maxLogoWidth / aspectRatio) * Self.brandScale
         return Image(nsImage: image)
             .resizable()
             .interpolation(.high)
