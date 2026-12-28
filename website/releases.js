@@ -6,6 +6,7 @@ const releases = {
   },
   windows: { url: "", label: "下载安装包" },
   android: { url: "", label: "下载 APK" },
+  ipad: { url: "", label: "下载 iPad 版" },
 }
 
 for (const card of document.querySelectorAll("[data-platform]")) {

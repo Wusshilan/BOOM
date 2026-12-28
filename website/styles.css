@@ -282,9 +282,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 15px clamp(16px, 2.2vw, 28px);
 }
 .package-mac { border-right: 1px solid #ffffff21; }
-.package-android { grid-column: 1 / -1; min-height: 79px; border-top: 1px solid #ffffff21; }
+.package-android { border-right: 1px solid #ffffff21; }
+.package:is(.package-android, .package-ipad) { min-height: 79px; border-top: 1px solid #ffffff21; }
 .package-info { display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; }
-.package-android .package-info { flex-direction: row; gap: 14px; text-align: start; }
+.package:is(.package-android, .package-ipad) .package-info { flex-direction: row; gap: 14px; text-align: start; }
 .platform-icon { width: 40px; height: 34px; flex-shrink: 0; }
 .package h3 { font-size: clamp(17px, 1.65vw, 24px); font-weight: 690; letter-spacing: -.035em; line-height: 1.18; white-space: nowrap; }
 .package h3 span { margin-inline-start: 6px; color: #b6b8b3; font-size: .65em; font-weight: 620; letter-spacing: .03em; }
@@ -295,7 +296,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .package-link { position: absolute; inset: 0; border-radius: 12px; color: #fff8eb; }
 .package-link:focus-visible { outline-offset: -4px; }
 .package-link svg { position: absolute; top: 12px; right: 12px; width: 39px; height: 39px; padding: 8px; border: 1px solid #ffffff50; border-radius: 50%; }
-.package-android .package-link svg { top: 50%; transform: translateY(-50%); }
+.package:is(.package-android, .package-ipad) .package-link svg { top: 50%; transform: translateY(-50%); }
 .package-link:hover svg { background: #fff8eb; color: #1c1c1b; }
 .download-link-row { grid-column: 1 / -1; border-top: 1px solid #ffffff21; }
 .download-link-row a { display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 52px; padding: 10px 16px; color: #e1dfd9; font-size: 14px; font-weight: 620; }
@@ -311,6 +312,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .platform-icon { width: 32px; height: 28px; }
   .package-badge { top: 9px; right: 8px; }
   .package-link svg { top: 9px; right: 8px; width: 31px; height: 31px; padding: 6px; }
-  .package-android { min-height: 69px; }
-  .package-android .package-info { gap: 11px; }
+  .package:is(.package-android, .package-ipad) { min-height: 69px; }
+  .package:is(.package-android, .package-ipad) .package-info { gap: 8px; }
+  .package-android h3 span { margin-inline-start: 3px; }
 }
