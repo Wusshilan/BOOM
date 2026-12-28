@@ -1,5 +1,56 @@
 import SwiftUI
 
+enum LiquidGlassMode: String, CaseIterable {
+    case system = "跟随系统", custom = "自定义"
+
+    static let storageKey = "liquidGlassMode"
+    static let strengthKey = "liquidGlassStrength"
+    static let defaultStrength = 0.75
+}
+
+private struct BoomGlassEffect<S: Shape>: ViewModifier {
+    @AppStorage(LiquidGlassMode.storageKey) private var mode = LiquidGlassMode.system
+    @AppStorage(LiquidGlassMode.strengthKey) private var strength = LiquidGlassMode.defaultStrength
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let glass: Glass
+    let shape: S
+
+    func body(content: Content) -> some View {
+        let canAdjust = mode == .custom && !reduceTransparency
+        let opacity = canAdjust ? (1 - min(1, max(0, strength))) * 0.78 : 0
+        content
+            .background {
+                if opacity > 0 {
+                    shape.fill(Color(nsColor: .windowBackgroundColor).opacity(opacity))
+                }
+            }
+            .glassEffect(glass, in: shape)
+    }
+}
+
+extension View {
+    func boomGlassEffect<S: Shape>(_ glass: Glass = .regular, in shape: S) -> some View {
+        modifier(BoomGlassEffect(glass: glass, shape: shape))
+    }
+
+    func preferenceReveal() -> some View {
+        transition(.opacity.combined(with: .offset(y: -5)))
+    }
+
+    func animatePreferenceReveal<Value: Equatable>(_ value: Value) -> some View {
+        modifier(PreferenceRevealAnimation(value: value))
+    }
+}
+
+private struct PreferenceRevealAnimation<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Value
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: value)
+    }
+}
+
 enum GlassPresentation {
     static func motion(opening: Bool, reduceMotion: Bool) -> Animation? {
         guard !reduceMotion else { return nil }
@@ -263,7 +314,7 @@ struct TabRail: View {
             Capsule()
                 .fill(Color.primary.opacity(lifted ? 0.03 : 0.085))
                 .frame(width: lifted ? 52 : 44, height: lifted ? 71 : 64)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .boomGlassEffect(.regular.interactive(), in: Capsule())
                 .scaleEffect(x: lifted ? 1.05 : 1, y: lifted ? 1.03 : 1)
                 .offset(y: offset)
                 .animation(lifted ? .interactiveSpring(response: 0.16, dampingFraction: 0.86) : motion, value: offset)
@@ -291,7 +342,7 @@ struct TabRail: View {
             }.buttonStyle(.plain)
         }
         .frame(width: 48, height: 177)
-        .glassEffect(.regular, in: .capsule)
+        .boomGlassEffect(in: Capsule())
         .contentShape(Capsule())
         .highPriorityGesture(
             DragGesture(minimumDistance: 0)

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct BOOMApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var store = Library.shared
+    @State private var readerExitRequest = 0
     @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system
 
     init() {
@@ -39,7 +40,7 @@ struct BOOMApp: App {
 
     var body: some Scene {
         Window("BOOM!", id: "main") {
-            MainView().environment(store)
+            MainView(readerExitRequest: readerExitRequest).environment(store)
                 .environment(\.locale, language.locale)
                 .frame(minWidth: 820, minHeight: 520)
                 .onAppear { NSApp.activate() }
@@ -77,9 +78,9 @@ struct BOOMApp: App {
 
     private func navigate(_ tab: SectionTab) {
         store.panel = nil
-        store.closeReader()
         store.tab = tab
         if tab == .search { store.focusSearch += 1 }
+        if store.reading != nil { readerExitRequest += 1 }
     }
 }
 
@@ -92,6 +93,7 @@ struct MainView: View {
     @State private var targeted = false
     @State private var readerDismissal: CGFloat = 0
     @State private var readerCloseAnimation: UUID?
+    let readerExitRequest: Int
     private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -99,12 +101,13 @@ struct MainView: View {
         let readingLocation = store.reading.flatMap { store.shelf.locate($0) }
         ZStack {
             ZStack {
-                if readingLocation == nil || readerDismissal > 0 {
+                if readingLocation == nil || readerDismissal > 0 || readerCloseAnimation != nil {
                     InterfaceScale { BrowserView() }
                         .scaleEffect(reduceMotion ? 1 : (readingLocation == nil ? 1 : 0.97 + 0.03 * readerDismissal))
-                        .overlay { Color.black.opacity(readingLocation == nil ? 0 : 0.22 * (1 - readerDismissal)) }
+                        .overlay { Color.black.opacity(readingLocation == nil || reduceMotion ? 0 : 0.22 * (1 - readerDismissal)) }
                         .allowsHitTesting(readingLocation == nil)
                         .accessibilityHidden(readingLocation != nil)
+                        .transition(.identity)
                 }
                 if let at = readingLocation {
                     let book = store.shelf.books[at.book]
@@ -116,30 +119,17 @@ struct MainView: View {
                         } else {
                             readerDismissal = progress
                         }
-                    }, pinchClose: {
-                        guard store.reading == volume.id, readerCloseAnimation == nil else { return }
-                        if reduceMotion {
-                            withAnimation(.easeOut(duration: 0.16)) { store.closeReader() }
-                        } else {
-                            let animation = UUID()
-                            readerCloseAnimation = animation
-                            withAnimation(.smooth(duration: 0.32), completionCriteria: .logicallyComplete) {
-                                readerDismissal = 1
-                            } completion: {
-                                guard readerCloseAnimation == animation else { return }
-                                readerCloseAnimation = nil
-                                readerDismissal = 0
-                                if store.reading == volume.id { store.closeReader() }
-                            }
-                        }
+                    }, closeReader: { completion in
+                        animateReaderClose(volume.id, completion: completion)
                     })
                     .id(book.id)
-                    .clipShape(.rect(cornerRadius: 28 * readerDismissal))
-                    .scaleEffect(1 - 0.52 * readerDismissal)
-                    .offset(y: 72 * readerDismissal)
-                    .shadow(color: .black.opacity(0.34 * readerDismissal), radius: 32 * readerDismissal, y: 14)
-                    .opacity(1 - pow(readerDismissal, 4))
-                    .transition(reduceMotion ? .opacity : .identity)
+                    .clipShape(.rect(cornerRadius: reduceMotion ? 0 : 28 * readerDismissal))
+                    .scaleEffect(reduceMotion ? 1 : 1 - 0.52 * readerDismissal)
+                    .offset(y: reduceMotion ? 0 : 72 * readerDismissal)
+                    .shadow(color: .black.opacity(reduceMotion ? 0 : 0.34 * readerDismissal), radius: 32, y: 14)
+                    .opacity(1 - (reduceMotion ? readerDismissal : pow(readerDismissal, 4)))
+                    .allowsHitTesting(readerCloseAnimation == nil)
+                    .transition(.identity)
                     .zIndex(1)
                 }
             }
@@ -182,7 +172,7 @@ struct MainView: View {
                         Text(store.busyLabel)
                         Button("取消") { store.cancelScan() }
                     }
-                    .padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    .padding(24).boomGlassEffect(in: RoundedRectangle(cornerRadius: 20))
                     .transition(GlassPresentation.transition(reduceMotion: reduceMotion))
                     .zIndex(1)
                 }
@@ -207,9 +197,13 @@ struct MainView: View {
             readerCloseAnimation = nil
             readerDismissal = 0
         }
+        .onChange(of: readerExitRequest) {
+            if let volumeID = store.reading { animateReaderClose(volumeID) }
+        }
         .preferredColorScheme(store.reading != nil || theme == .system ? nil : theme == .dark ? .dark : .light)
         .tint(.boom)
         .buttonBorderShape(.capsule)
+        .scrollIndicators(.never, axes: .vertical)
         .readerTypography()
         .dropDestination(for: URL.self) { urls, _ in
             guard !store.busy, !urls.isEmpty else { return false }
@@ -232,6 +226,22 @@ struct MainView: View {
             store.tick(pause: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in setActive() }
+    }
+
+    private func animateReaderClose(_ volumeID: UUID, completion: (() -> Void)? = nil) {
+        guard store.reading == volumeID, readerCloseAnimation == nil else { return }
+        let animation = UUID()
+        readerCloseAnimation = animation
+        withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .smooth(duration: 0.32),
+                      completionCriteria: .logicallyComplete) {
+            readerDismissal = 1
+        } completion: {
+            guard readerCloseAnimation == animation, store.reading == volumeID else { return }
+            store.closeReader()
+            readerCloseAnimation = nil
+            readerDismissal = 0
+            completion?()
+        }
     }
 
     private func setActive() {

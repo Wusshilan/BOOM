@@ -97,9 +97,12 @@ struct PaperOptions: View {
                 slider("纸色暖度", style.$warmth)
                 if mode == .spread {
                     slider("书脊阴影", style.$spine)
+                        .preferenceReveal()
                     slider("纸面弧度", style.$bend)
+                        .preferenceReveal()
                 }
             }.disabled(!style.enabled)
+                .animatePreferenceReveal(mode)
             HStack {
                 Spacer()
                 Button("恢复默认") {

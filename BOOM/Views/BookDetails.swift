@@ -144,7 +144,7 @@ struct BookDetails: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
         }
         .frame(width: 410, height: 370)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .boomGlassEffect(in: RoundedRectangle(cornerRadius: 20))
     }
 
     @ViewBuilder private func detail(_ label: String, _ value: String) -> some View {

@@ -63,7 +63,7 @@ private struct ReaderProgressPreview: View {
             }.frame(width: 96, height: 108)
             Text("第 \(page + 1) 页").miFont(11, .medium).monospacedDigit()
         }
-        .padding(8).glassEffect(.regular, in: .rect(cornerRadius: 13))
+        .padding(8).boomGlassEffect(in: RoundedRectangle(cornerRadius: 13))
         .task(id: AIPageLocation(volume: volume.id, page: page)) {
             image = nil
             failed = false

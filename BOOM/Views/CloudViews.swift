@@ -60,8 +60,10 @@ struct CloudPreferences: View {
                 Spacer()
                 if store.cloudSettings.syncConnection != nil {
                     Button("立即同步") { store.requestSync() }.disabled(store.syncing)
+                        .preferenceReveal()
                 }
             }
+            .animatePreferenceReveal(store.cloudSettings.syncConnection != nil)
         }
         .sheet(isPresented: $adding) { CloudConnectionForm() }
         .sheet(item: $editing) { connection in CloudConnectionForm(connection: connection) }

@@ -242,7 +242,7 @@ struct ReaderView: View {
                               systemImage: preview > 0.5 ? "sun.max.fill" : "sun.min.fill")
                             .miFont(15, .semibold).monospacedDigit()
                             .padding(.horizontal, 18).padding(.vertical, 10)
-                            .glassEffect(.regular, in: .capsule)
+                            .boomGlassEffect(in: Capsule())
                             .allowsHitTesting(false)
                             .accessibilityLabel("阅读亮度")
                             .accessibilityValue(preview.formatted(.percent.precision(.fractionLength(0))))
@@ -261,7 +261,7 @@ struct ReaderView: View {
                     if let label = store.transitionLabel {
                         Text(label).miFont(13, .medium)
                             .padding(.horizontal, 14).padding(.vertical, 7)
-                            .glassEffect(.regular, in: .capsule)
+                            .boomGlassEffect(in: Capsule())
                     }
                 }
                 .padding(.top, store.controlsVisible ? 34 + 50 * controlScale : 38)
@@ -277,7 +277,7 @@ struct ReaderView: View {
                     Label("已添加书签", systemImage: "bookmark.fill")
                         .miFont(13, .medium)
                         .padding(.horizontal, 14).padding(.vertical, 7)
-                        .glassEffect(.regular, in: .capsule)
+                        .boomGlassEffect(in: Capsule())
                 }
                 .padding(.top, 38)
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -294,11 +294,12 @@ struct ReaderView: View {
                         VStack(spacing: 14) {
                             Text(problem).frame(maxWidth: 350)
                             HStack {
-                                Button("返回书库") { store.closeReader() }
+                                Button("返回书库") { closeReader(nil) }
                                 Button("重新定位") {
-                                    store.closeReader()
-                                    store.panel = .book(book.id)
-                                    store.relink(failedVolume ?? volume)
+                                    closeReader {
+                                        store.panel = .book(book.id)
+                                        store.relink(failedVolume ?? volume)
+                                    }
                                 }
                                 Button("重试") {
                                     self.problem = nil
@@ -306,7 +307,7 @@ struct ReaderView: View {
                                     else { retry += 1 }
                                 }.buttonStyle(.glassCapsuleProminent)
                             }.buttonStyle(.glassCapsule)
-                        }.padding(20).glassEffect(.regular, in: .rect(cornerRadius: 20))
+                        }.padding(20).boomGlassEffect(in: RoundedRectangle(cornerRadius: 20))
                     }
                 }
             }
@@ -317,7 +318,7 @@ struct ReaderView: View {
                         store.panel == nil && !store.busy && readerPanel == nil &&
                         pageSeek == nil && thoughtPage == nil && pendingAI == nil && !scrollHold
                 }, atMinimumZoom: { magnification <= 1 }, progress: pinchCloseProgress,
-                                 close: pinchClose)
+                                 close: { closeReader(nil) })
             }
             .onChange(of: geo.size, initial: true) {
                 isLandscape = geo.size.width > geo.size.height
@@ -328,7 +329,7 @@ struct ReaderView: View {
     }
 
     var pinchCloseProgress: (CGFloat) -> Void = { _ in }
-    var pinchClose: () -> Void = {}
+    let closeReader: ((() -> Void)?) -> Void
 
     private var configuredReader: some View {
         readerSurface
@@ -433,7 +434,7 @@ struct ReaderView: View {
             else if pageSeek != nil { finishSeek(commit: false) }
             else if readerPanel != nil { dismissPanel() }
             else if store.controlsVisible { toggleControls() }
-            else { store.closeReader() }
+            else { closeReader(nil) }
         }
     }
 
@@ -999,7 +1000,7 @@ struct ReaderView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(ReaderPressStyle())
-        .glassEffect(.regular, in: .capsule)
+        .boomGlassEffect(in: Capsule())
         .accessibilityHint("返回第 \(origin.page + 1) 页")
     }
 
@@ -1098,7 +1099,7 @@ struct ReaderView: View {
             return false
         }
         if key == 53 {
-            if store.controlsVisible { toggleControls() } else { store.closeReader() }
+            if store.controlsVisible { toggleControls() } else { closeReader(nil) }
             return true
         }
         guard pageInputEnabled else { return true }
@@ -1249,7 +1250,7 @@ extension ReaderView {
                                        anchor: .top, offset: -8) {
                     toolbar(size)
                         .frame(width: width / controlScale, height: 52)
-                        .glassEffect(.regular, in: .capsule)
+                        .boomGlassEffect(in: Capsule())
                         .scaleEffect(controlScale, anchor: .top)
                 }
                 Spacer(minLength: 0)
@@ -1270,7 +1271,7 @@ extension ReaderView {
         let expanded = readerPanel?.isSettings == true
         let volumesOpen = readerPanel == .volumes
         return HStack(spacing: 3) {
-            ReaderButton(icon: "chevron.backward", title: "返回", pressOffset: -4) { store.closeReader() }
+            ReaderButton(icon: "chevron.backward", title: "返回", pressOffset: -4) { closeReader(nil) }
             ReaderToolbarButton(motion: .transform(y: -3)) {
                 show(nil)
                 store.panel = .book(book.id)
@@ -1344,7 +1345,7 @@ extension ReaderView {
         let preferredHeight: CGFloat = switch panel {
         case .volumes: min(440, 84 + CGFloat(book.volumes.count) * 66)
         case .pages: 492
-        case .options: book.mode == .scrolling ? 550 : 700
+        case .options: 700
         case .paper: layoutMode == .spread ? 516 : 386
         case .ai: 478
         }
@@ -1397,14 +1398,13 @@ extension ReaderView {
                         })) { show(.paper) }
                     }
                 }
-                .scrollIndicators(panel == .options ? .never : .automatic)
                 .scrollBounceBehavior(.basedOnSize)
                 .id(panel)
             }
         }
         .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 18)
         .frame(width: panel.width, height: min(maxHeight, preferredHeight), alignment: .top)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .boomGlassEffect(in: RoundedRectangle(cornerRadius: 24))
         .contentShape(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
     }
@@ -1445,7 +1445,7 @@ extension ReaderView {
         }
         .font(.system(size: 15, weight: .medium))
         .padding(.horizontal, 12).frame(maxWidth: Self.controlsWidth, minHeight: Self.controlsHeight)
-        .glassEffect(.regular, in: .capsule)
+        .boomGlassEffect(in: Capsule())
     }
 
     private var endCard: some View {
@@ -1453,9 +1453,9 @@ extension ReaderView {
             Text("已读完\(book.label(volume))").miFont(18, .semibold)
             HStack {
                 Button("返回末页") { finished = false; store.input() }
-                Button("关闭阅读器") { store.closeReader() }
+                Button("关闭阅读器") { closeReader(nil) }
             }.buttonStyle(.glassCapsule)
-        }.padding(26).glassEffect(.regular, in: .rect(cornerRadius: 22))
+        }.padding(26).boomGlassEffect(in: RoundedRectangle(cornerRadius: 22))
     }
 
     private func continuous(_ size: CGSize) -> some View {

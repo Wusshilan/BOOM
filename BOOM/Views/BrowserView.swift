@@ -161,7 +161,7 @@ struct BrowserView: View {
                         libraryMenu(openMenu)
                             .padding(8)
                             .frame(width: 192)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                            .boomGlassEffect(in: RoundedRectangle(cornerRadius: 18))
                             .id(openMenu)
                             .transition(GlassPresentation.transition(anchor: .topTrailing, offset: -8,
                                                                      reduceMotion: reduceMotion))

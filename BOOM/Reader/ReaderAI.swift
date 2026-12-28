@@ -325,8 +325,10 @@ struct ReaderAIPanel: View {
                     Picker("本机模型", selection: Binding(get: { state.enhancer }, set: selectEnhancer)) {
                         ForEach(PageAIEnhancer.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
+                    .preferenceReveal()
                 } else {
                     remoteButtons(.enhance, title: "增强当前页")
+                        .preferenceReveal()
                 }
                 Divider()
                 Toggle("AI 上色", isOn: enabled(.colorize)).toggleStyle(.switch).miFont(13, .medium)
@@ -336,8 +338,9 @@ struct ReaderAIPanel: View {
                 }
                 if state.colorProvider != .local {
                     remoteButtons(.colorize, title: "为当前页上色")
+                        .preferenceReveal()
                 }
-                if let settings { apiSettings(settings) }
+                if let settings { apiSettings(settings).id(settings).preferenceReveal() }
                 if let operation = state.working ?? state.automaticWork {
                     HStack {
                         ProgressView().controlSize(.small)
@@ -360,7 +363,11 @@ struct ReaderAIPanel: View {
                     Button("清除结果缓存") { Task { await state.clearCache() } }
                         .disabled(state.working != nil || state.automaticWork != nil)
                 }
-            }.padding(.vertical, 3)
+            }
+            .animatePreferenceReveal(state.enhanceProvider)
+            .animatePreferenceReveal(state.colorProvider)
+            .animatePreferenceReveal(settings)
+            .padding(.vertical, 3)
         }
         .buttonStyle(.glassCapsule)
         .scrollBounceBehavior(.basedOnSize)

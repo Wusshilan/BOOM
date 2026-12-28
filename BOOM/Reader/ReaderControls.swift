@@ -51,10 +51,17 @@ struct ReaderSettingsButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 1) {
-                slider(thumbOffset: 2.8, delay: 0.01)
-                slider(thumbOffset: -2.8, delay: 0.04)
-                slider(thumbOffset: 2.8, delay: 0.07)
+            Group {
+                if selected {
+                    VStack(spacing: 1) {
+                        slider(thumbOffset: 2.8, delay: 0.01)
+                        slider(thumbOffset: -2.8, delay: 0.04)
+                        slider(thumbOffset: 2.8, delay: 0.07)
+                    }
+                } else {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 16, weight: .medium))
+                }
             }
             .frame(width: 36, height: 36)
             .foregroundStyle(selected ? Color.white : .primary)
@@ -74,11 +81,7 @@ struct ReaderSettingsButton: View {
         ZStack {
             Capsule().frame(width: 16, height: 1.5)
             Capsule().frame(width: 5.4, height: 3.9).offset(x: thumbOffset)
-            Capsule().frame(width: 3.4, height: 1.9).offset(x: thumbOffset)
-                .opacity(selected ? 0 : 1)
-                .blendMode(.destinationOut)
         }
-        .compositingGroup()
         .keyframeAnimator(initialValue: 0.0, trigger: activation) { [selected, reduceMotion] row, offset in
             row.offset(x: selected && !reduceMotion ? offset : 0)
         } keyframes: { _ in
@@ -181,6 +184,7 @@ struct ReaderOptions: View {
                 option("翻页动画") {
                     AnimationPicker()
                 }
+                .preferenceReveal()
                 if reduceMotion {
                     Text("已开启系统「减少动态效果」，翻页时直接切换。").miFont(11).foregroundStyle(.secondary)
                 }
@@ -188,6 +192,7 @@ struct ReaderOptions: View {
                     ReaderSegments(label: "阅读方向", selection: $direction,
                                    options: PageDirection.allCases.map { ($0, $0.rawValue) })
                 }
+                .preferenceReveal()
             }
             MangaMonochromeControls(separateCover: mode == .spread || mode == .automatic ? $separateCover : nil)
             Divider()
@@ -195,6 +200,7 @@ struct ReaderOptions: View {
                 option("页面大小") {
                     ReaderSegments(label: "页面大小", selection: $fit, options: PaperFit.allCases.map { ($0, $0.rawValue) })
                 }
+                .preferenceReveal()
             }
             BackgroundPicker(background: $background)
             Toggle("显示页码", isOn: $showPageNumbers).toggleStyle(.switch).controlSize(.small)
@@ -229,9 +235,10 @@ struct ReaderOptions: View {
                         Text("秒").foregroundStyle(.secondary)
                         Stepper("调整翻页间隔", value: $autoTurnSeconds, in: Self.autoTurnRange)
                             .labelsHidden()
-                    }.controlSize(.small)
+                    }.controlSize(.small).preferenceReveal()
                 }
             }
+            .animatePreferenceReveal(autoTurnEnabled)
             Divider()
             option("阅读手势") { ReaderGestureControls() }
             Divider()
@@ -246,6 +253,7 @@ struct ReaderOptions: View {
                 .frame(minHeight: 32).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }
+        .animatePreferenceReveal(mode)
     }
 
     private func option<Content: View>(_ label: String, @ViewBuilder _ control: () -> Content) -> some View {
@@ -285,6 +293,7 @@ struct MangaMonochromeControls: View {
                 Toggle("黑白漫模式", isOn: monochrome.$enabled)
                 if let separateCover {
                     Toggle("封面单独显示", isOn: separateCover)
+                        .preferenceReveal()
                 }
             }.toggleStyle(.switch).controlSize(.small)
             if monochrome.enabled {
@@ -294,9 +303,10 @@ struct MangaMonochromeControls: View {
                     Text(monochrome.strength, format: .percent.precision(.fractionLength(0)))
                         .monospacedDigit().foregroundStyle(.secondary)
                         .frame(width: 40, alignment: .trailing)
-                }.miFont(12)
+                }.miFont(12).preferenceReveal()
             }
         }
+        .animatePreferenceReveal(monochrome.enabled)
     }
 
 }

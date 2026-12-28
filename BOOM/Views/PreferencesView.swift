@@ -17,10 +17,14 @@ struct PreferencesView: View {
 
     @State private var section: Section = .general
     @State private var aboutPage: AboutPage?
-    @State private var scrollPosition = ScrollPosition(edge: .top)
+    @State private var scrollReset = 0
     @AppStorage("appIcon") private var icon = AppIcon.dots
     @Environment(\.colorScheme) private var scheme
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private let version: String? = {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return nil }
+        guard let revision = Bundle.main.object(forInfoDictionaryKey: "BOOMReleaseRevision") as? String else { return version }
+        return "\(version) (\(revision))"
+    }()
     private let rowHeight: CGFloat = 37
     private let rowSpacing: CGFloat = 5
 
@@ -57,39 +61,46 @@ struct PreferencesView: View {
                 }
                 .frame(height: 40)
                 .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        switch section {
-                        case .general:
-                            GeneralPreferences()
-                            AppearancePreferences()
-                            Text("快捷键").miFont(14, .semibold).padding(.leading, 4)
-                            ShortcutGuide()
-                        case .library:
-                            LibraryPreferences()
-                        case .cloud:
-                            CloudPreferences()
-                        case .reading:
-                            ReadingPreferences()
-                            PreferenceGroup("纸张效果") {
-                                PaperOptions(mode: .spread)
-                                Text("书脊阴影和纸面弧度仅用于双页模式。")
-                                    .miFont(12).foregroundStyle(.secondary)
-                            }
-                        case .about:
-                            if let aboutPage {
-                                AboutDetail(page: aboutPage)
-                            } else {
-                                AboutPreferences(icon: icon, version: version, openPage: openAboutPage)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            switch section {
+                            case .general:
+                                GeneralPreferences()
+                                AppearancePreferences()
+                                Text("快捷键").miFont(14, .semibold).padding(.leading, 4)
+                                ShortcutGuide()
+                            case .library:
+                                LibraryPreferences()
+                            case .cloud:
+                                CloudPreferences()
+                            case .reading:
+                                ReadingPreferences()
+                                PreferenceGroup("纸张效果") {
+                                    PaperOptions(mode: .spread)
+                                    Text("书脊阴影和纸面弧度仅用于双页模式。")
+                                        .miFont(12).foregroundStyle(.secondary)
+                                }
+                            case .about:
+                                if let aboutPage {
+                                    AboutDetail(page: aboutPage)
+                                } else {
+                                    AboutPreferences(icon: icon, version: version, openPage: openAboutPage)
+                                }
                             }
                         }
+                        .miFont(13)
+                        .toggleStyle(.switch).controlSize(.small)
+                        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id("preferences-top")
                     }
-                    .miFont(13)
-                    .toggleStyle(.switch).controlSize(.small)
-                    .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: scrollReset) {
+                        proxy.scrollTo("preferences-top", anchor: .top)
+                    }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollPosition($scrollPosition)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background((scheme == .dark ? Color.black : Color.white).opacity(scheme == .dark ? 0.21 : 0.46))
         }
@@ -134,14 +145,14 @@ struct PreferencesView: View {
         withTransaction(Transaction(animation: nil)) {
             section = item
             aboutPage = nil
-            scrollPosition.scrollTo(edge: .top)
+            scrollReset += 1
         }
     }
 
     private func openAboutPage(_ page: AboutPage?) {
         withTransaction(Transaction(animation: nil)) {
             aboutPage = page
-            scrollPosition.scrollTo(edge: .top)
+            scrollReset += 1
         }
     }
 }
@@ -271,6 +282,17 @@ private struct AppearancePreferences: View {
     @AppStorage("appTheme") private var theme = AppTheme.system
     @AppStorage("interfaceScale") private var scale = ReaderScale.standard
     @AppStorage("fontScale") private var fontScale = ReaderScale.standard
+    @AppStorage(LiquidGlassMode.storageKey) private var glassMode = LiquidGlassMode.system
+    @AppStorage(LiquidGlassMode.strengthKey) private var glassStrength = LiquidGlassMode.defaultStrength
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var pendingScale: Double?
+
+    private var interfaceScale: Binding<Double> {
+        Binding(get: { pendingScale ?? scale }, set: { value in
+            if pendingScale == nil { scale = value }
+            else { pendingScale = value }
+        })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -296,7 +318,24 @@ private struct AppearancePreferences: View {
         PreferenceGroup("界面显示") {
             segments("外观模式", $theme, AppTheme.allCases)
             Divider()
-            scaleRow("界面比例", $scale, ReaderScale.interface)
+            segments("液态玻璃", $glassMode, LiquidGlassMode.allCases)
+            if glassMode == .custom {
+                VStack(alignment: .leading, spacing: 11) {
+                    Slider(value: $glassStrength, in: 0...1, step: 0.05) {
+                        Text("玻璃效果强度")
+                    } minimumValueLabel: {
+                        Text("柔和").foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Text("鲜明").foregroundStyle(.secondary)
+                    }
+                    .accessibilityValue(glassStrength.formatted(.percent.precision(.fractionLength(0))))
+                    .disabled(reduceTransparency)
+                    glassPreview
+                }
+                .preferenceReveal()
+            }
+            Divider()
+            scaleRow("界面比例", interfaceScale, ReaderScale.interface, onEditingChanged: editInterfaceScale)
             scaleRow("字体大小", $fontScale, ReaderScale.text)
             Divider()
             HStack {
@@ -304,12 +343,39 @@ private struct AppearancePreferences: View {
                 Text("字号预览").miFont(11).foregroundStyle(.secondary)
             }
         }
+        .animatePreferenceReveal(glassMode)
     }
 
-    private func scaleRow(_ label: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+    private var glassPreview: some View {
+        Text("玻璃效果预览")
+            .miFont(12, .medium)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .boomGlassEffect(in: Capsule())
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(
+                LinearGradient(colors: [.boom.opacity(0.65), .primary.opacity(0.1), .blue.opacity(0.55)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .accessibilityHidden(true)
+    }
+
+    private func editInterfaceScale(_ editing: Bool) {
+        // Keep the slider's coordinate space fixed until the pointer is released.
+        if editing {
+            pendingScale = scale
+        } else if let pendingScale {
+            scale = pendingScale
+            self.pendingScale = nil
+        }
+    }
+
+    private func scaleRow(_ label: String, _ value: Binding<Double>, _ range: ClosedRange<Double>,
+                          onEditingChanged: @escaping (Bool) -> Void = { _ in }) -> some View {
         HStack(spacing: 16) {
             Text(LocalizedStringKey(label)).fixedSize()
-            Slider(value: value, in: range, step: 0.05).accessibilityLabel(LocalizedStringKey(label))
+            Slider(value: value, in: range, step: 0.05, onEditingChanged: onEditingChanged)
+                .accessibilityLabel(LocalizedStringKey(label))
                 .accessibilityValue(value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
             Text(value.wrappedValue, format: .percent.precision(.fractionLength(0)))
                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 60, alignment: .trailing)

@@ -23,7 +23,7 @@ struct PanelBody: View {
                     .padding(settings ? 0 : 24)
                     .frame(width: min(geo.size.width - 30, settings ? 714 : isBook ? 820 : 660),
                            height: min(geo.size.height - 38, settings ? 514 : isBook ? 650 : 550))
-                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                    .boomGlassEffect(in: RoundedRectangle(cornerRadius: 26))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
