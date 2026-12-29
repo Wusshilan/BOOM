@@ -34,7 +34,11 @@ struct ReadingSuggestion: Identifiable {
 
             if book.volumes.allSatisfy(\.completed) { return suggestion(.reread, 9) }
             if book.last != nil || book.volumes.contains(where: \.completed) {
-                let index = book.volumes.firstIndex { $0.id == book.current.id } ?? 0
+                let current = book.current
+                if let chapter = current.chapterNumber {
+                    return suggestion(.resume(chapter.number, chapter.unit), 8)
+                }
+                let index = book.volumes.firstIndex { $0.id == current.id } ?? 0
                 return suggestion(.resume(index + book.firstVolumeNumber, book.unit), 8)
             }
             let author = book.info.author.trimmingCharacters(in: .whitespacesAndNewlines)

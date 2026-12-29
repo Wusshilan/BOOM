@@ -129,13 +129,45 @@ actor PageAIEngine {
         defaults.set(true, forKey: ModelRelease(operation).downloadConsentKey)
     }
 
-    func run(_ request: PageAIRequest, image: CGImage) async throws -> CGImage {
+    private static func cacheIdentity(_ request: PageAIRequest) -> String {
+        let bundled = request.operation == .enhance ? request.enhancer.bundledResource : nil
+        let version = request.provider == .local ? bundled.map { $0 + "-v1" } ?? ModelRelease(request.operation).digest : "remote-v1"
+        return request.account + "." + version
+    }
+
+    static func preloadDigest(_ value: String) -> String { digest(Data(value.utf8)) }
+
+    static func preloadKey(for requests: [PageAIRequest]) -> String {
+        preloadDigest(requests.map(cacheIdentity).joined(separator: "\n"))
+    }
+
+    func preload(_ requests: [PageAIRequest], volume: Volume, page: Int, cache: PageCache) async throws -> Data {
+        guard let first = requests.first else { throw PageAIError("请选择预加载项目。") }
+        var image = try await cache.image(volume, page: page, pixels: Self.inputPixels(for: first))
+        for request in requests {
+            image = try await run(request, image: image, cacheResult: false)
+        }
+        try Task.checkCancellation()
+        return try Self.png(image)
+    }
+
+    nonisolated static func preloadedImages(_ files: [AIPageLocation: URL]) async -> [AIPageLocation: CGImage] {
+        files.compactMapValues { file in
+            guard !Task.isCancelled, let data = try? Data(contentsOf: file) else { return nil }
+            return try? Self.decode(data)
+        }
+    }
+
+    nonisolated static func inputPixels(for request: PageAIRequest) -> Int {
+        request.operation == .colorize && request.provider == .local ? 3000 : 1600
+    }
+
+    func run(_ request: PageAIRequest, image: CGImage, cacheResult: Bool = true) async throws -> CGImage {
         try Task.checkCancellation()
         let generation = cacheGeneration
         let input = try Self.png(image)
         let bundled = request.operation == .enhance ? request.enhancer.bundledResource : nil
-        let version = request.provider == .local ? bundled.map { $0 + "-v1" } ?? ModelRelease(request.operation).digest : "remote-v1"
-        let key = Self.digest(Data((request.account + "." + version + "." + Self.digest(input)).utf8))
+        let key = Self.preloadDigest(Self.cacheIdentity(request) + "." + Self.digest(input))
         let file = Self.pages.appending(path: key + ".png")
         if let cached = try? Data(contentsOf: file), let output = try? Self.decode(cached) { return output }
 
@@ -157,7 +189,7 @@ actor PageAIEngine {
             }
         }
         try Task.checkCancellation()
-        if cacheGeneration == generation, let data = try? Self.png(output) { try? store(data, at: file) }
+        if cacheResult, cacheGeneration == generation, let data = try? Self.png(output) { try? store(data, at: file) }
         return output
     }
 

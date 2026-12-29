@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ReaderView: View {
-    private static let controlsWidth: CGFloat = 460
+    private static let controlsWidth: CGFloat = 510
     private static let controlsHeight: CGFloat = 48
 
     @Environment(Library.self) private var store
@@ -12,6 +12,8 @@ struct ReaderView: View {
     @AppStorage("paperColor") private var background = PaperColor.ink
     @AppStorage("readerCoverBlur") private var coverBlur = CoverBlurTone.off
     @AppStorage("pageFit") private var fit = PaperFit.fit
+    @AppStorage("readerScrollAlignment") private var scrollAlignment = ReaderScrollAlignment.center
+    @AppStorage("readerScrollWidth") private var scrollWidth = ReaderScrollColumn.defaultWidth
     @AppStorage("readerBrightness") private var brightness = 1.0
     @AppStorage("readerShowPageNumbers") private var showPageNumbers = false
     private var pageNumbers = ReaderPageNumberPreferences()
@@ -27,6 +29,9 @@ struct ReaderView: View {
     @State private var isFullScreen = false
     @State private var isLandscape = false
     @State private var pageAI = ReaderAIState()
+    private let bookPreload = BookAIPreload.shared
+    @State private var preloadedAI = [AIPageLocation: CGImage]()
+    @State private var loadedPreload: PreloadedReadKey?
     @State private var aiImages = [AIPageLocation: CGImage]()
     @State private var pendingAI: AIConfirmation?
     let book: Book
@@ -86,6 +91,11 @@ struct ReaderView: View {
             var velocity: CGFloat = 0
         }
 
+        struct Settlement: Equatable {
+            let turn: ObjectIdentifier
+            let release: Release
+        }
+
         let destination: Int
         let side: CGFloat
         let corner: CGFloat
@@ -93,6 +103,10 @@ struct ReaderView: View {
         let gesture: ReaderTurnGesture?
         let progress = PageTurnProgress()
         var release: Release?
+
+        var settlement: Settlement? {
+            release.map { Settlement(turn: ObjectIdentifier(progress), release: $0) }
+        }
     }
 
     private struct SheetKey: Hashable {
@@ -134,11 +148,13 @@ struct ReaderView: View {
     private enum AIConfirmation {
         case download(PageAIRequest, bytes: Int)
         case upload(PageAIRequest)
+        case preload(BookAIPlan, services: [String], downloadBytes: Int)
 
         var title: String {
             switch self {
             case let .download(request, _): AppText.format("下载\(AppText.string(request.operation.title))模型？")
             case .upload: AppText.string("将当前漫画页发送给 AI 服务？")
+            case .preload: AppText.string("开始全本预加载？")
             }
         }
 
@@ -146,6 +162,7 @@ struct ReaderView: View {
             switch self {
             case .download: AppText.string("下载并启用")
             case .upload: AppText.string("发送并处理")
+            case .preload: AppText.string("开始预加载")
             }
         }
     }
@@ -186,8 +203,30 @@ struct ReaderView: View {
         if book.mode == .scrolling { return visibleLocations.contains(Location(volume: volume.id, page: volume.page)) }
         return loadedKey == readKey && pages.allSatisfy { visibleImages[$0] != nil }
     }
+    private struct PreloadedReadKey: Equatable {
+        let book: UUID
+        let locations: Set<AIPageLocation>
+        let selection: Int
+        let newlyCompleted: AIPageLocation?
+    }
+
+    private var preloadReadKey: PreloadedReadKey {
+        let locations: Set<AIPageLocation> = if store.isPrivate {
+            []
+        } else if book.mode == .scrolling {
+            Set(visibleLocations.map { AIPageLocation(volume: $0.volume, page: $0.page) })
+        } else {
+            Set(pages.map { AIPageLocation(volume: volume.id, page: $0) })
+        }
+        let recent = bookPreload.completedPage.flatMap { locations.contains($0) ? $0 : nil }
+        return PreloadedReadKey(book: book.id, locations: locations,
+                               selection: bookPreload.selectionRevision, newlyCompleted: recent)
+    }
+
     private var automaticAIKey: String? {
-        guard aiReady, pageAI.hasLocalWork else { return nil }
+        guard !store.isPrivate, aiReady, pageAI.hasLocalWork, !bookPreload.isRunning(for: book.id),
+              loadedPreload == preloadReadKey,
+              pages.contains(where: { preloadedAI[AIPageLocation(volume: volume.id, page: $0)] == nil }) else { return nil }
         return readKey + "-" + String(pageAI.retry)
     }
 
@@ -231,8 +270,8 @@ struct ReaderView: View {
                 paperBackground.ignoresSafeArea()
                 if book.mode == .scrolling {
                     continuous(geo.size)
-                        .allowsHitTesting(!menuVisible || thoughtPage != nil)
-                        .accessibilityHidden(!pageInputEnabled && thoughtPage == nil)
+                        .allowsHitTesting(readerPanel == nil && thoughtPage == nil)
+                        .accessibilityHidden(readerPanel != nil || thoughtPage != nil)
                 } else {
                     let sheets = turnSheetKeys(in: geo.size)
                     paginated(geo.size)
@@ -240,6 +279,10 @@ struct ReaderView: View {
                         .accessibilityHidden(!pageInputEnabled && thoughtPage == nil)
                         .task(id: readKey) { await loadPages() }
                         .task(id: sheets) { await prepareTurnImages(sheets) }
+                        .task(id: turn?.settlement) {
+                            guard let turn, let release = turn.release else { return }
+                            await animateRelease(turn, release: release)
+                        }
                         .task(id: pageAnimation) {
                             if pageAnimation == .curl && !reduceMotion {
                                 await PaperFold.prepare(size: geo.size, paper: style)
@@ -315,6 +358,15 @@ struct ReaderView: View {
                     guard !Task.isCancelled, self.bookmarkNotice == bookmarkNotice else { return }
                     self.bookmarkNotice = nil
                 }
+                if book.mode == .scrolling {
+                    GlassPresentationLayer(isPresented: thoughtPage != nil, anchor: .bottom) {
+                        if let location = thoughtPage ?? closingThought?.location {
+                            scrollThoughtEditor(at: location, in: geo.size)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 20)
+                }
                 GlassPresentationLayer(isPresented: finished) { endCard }
                 GlassPresentationLayer(isPresented: problem != nil) {
                     if let problem {
@@ -322,12 +374,12 @@ struct ReaderView: View {
                             Text(problem).frame(maxWidth: 350)
                             HStack {
                                 Button("返回书库") { closeReader(nil) }
-                                Button("重新定位") {
+                                if !store.isPrivate { Button("重新定位") {
                                     closeReader {
                                         store.panel = .book(book.id)
                                         store.relink(failedVolume ?? volume)
                                     }
-                                }
+                                } }
                                 Button("重试") {
                                     self.problem = nil
                                     if let target = failedVolume { cross(target, forward: target.id == next?.id) }
@@ -439,9 +491,12 @@ struct ReaderView: View {
         }
         .onChange(of: pageAI.revision) { syncAIImages() }
         .onChange(of: aiDisplayLocked) { syncAIImages() }
+        .task(id: preloadReadKey) { await loadPreloadedAI(preloadReadKey) }
         .task(id: automaticAIKey) {
             guard automaticAIKey != nil else { pageAI.automaticWork = nil; return }
-            await pageAI.processLocally(volume: volume, pages: pages, nearby: nextAIPages)
+            let missing = pages.filter { preloadedAI[AIPageLocation(volume: volume.id, page: $0)] == nil }
+            let nearby = nextAIPages.filter { preloadedAI[AIPageLocation(volume: volume.id, page: $0)] == nil }
+            await pageAI.processLocally(volume: volume, pages: missing, nearby: nearby)
         }
         .alert(pendingAI?.title ?? "", isPresented: aiConfirmationPresented, presenting: pendingAI) { confirmation in
             Button(confirmation.actionTitle) { confirmAI(confirmation) }
@@ -454,6 +509,8 @@ struct ReaderView: View {
             case let .upload(request):
                 let service = request.provider == .replicate ? request.provider.title : (try? request.endpoint().host) ?? request.provider.title
                 Text("所选服务（\(service)）会收到当前 \(pages.count) 页，服务商可能按请求收费。")
+            case let .preload(_, services, bytes):
+                Text(preloadConfirmationText(services: services, bytes: bytes))
             }
         }
         .onExitCommand {
@@ -469,7 +526,7 @@ struct ReaderView: View {
         try await store.prepareCloudFile(item)
         guard layoutMode == .spread else { return [page] }
         // At most four indices cover the current spread and the next one.
-        let wide = try await PageCache.shared.landscapePages(item, through: page + 3)
+        let wide = try await store.pageCache.landscapePages(item, through: page + 3)
         try Task.checkCancellation()
         if landscape[item.id] != wide { landscape[item.id] = wide }
         return item.pages(at: page, mode: .spread, landscape: wide)
@@ -500,7 +557,7 @@ struct ReaderView: View {
         images = images.filter { wanted.contains($0.key) }
         for page in current where images[page] == nil {
             do {
-                let image = try await PageCache.shared.image(volume, page: page)
+                let image = try await store.pageCache.image(volume, page: page)
                 try Task.checkCancellation()
                 images[page] = image
             } catch {
@@ -515,7 +572,7 @@ struct ReaderView: View {
         store.didDisplay()
         dequeue()
         for page in nearby where images[page] == nil {
-            let image = try? await PageCache.shared.image(volume, page: page)
+            let image = try? await store.pageCache.image(volume, page: page)
             guard !Task.isCancelled else { return }
             if let image { images[page] = image }
             if queued.first.flatMap(destination).map(ready) == true { dequeue() }
@@ -531,7 +588,7 @@ struct ReaderView: View {
               let indices = try? await preparePages(in: target, at: page) else { return }
         for index in indices {
             if Task.isCancelled || crossing { return }
-            _ = try? await PageCache.shared.image(target, page: index)
+            _ = try? await store.pageCache.image(target, page: index)
         }
     }
 
@@ -636,12 +693,6 @@ struct ReaderView: View {
                         turnSheet(target, in: size)
                     }
                     .id(ObjectIdentifier(turn.progress))
-                    // Even a whole flick delivered in one run-loop pass needs
-                    // the starting pose installed before animating its release.
-                    .onChange(of: turn.release, initial: true) { _, release in
-                        guard let release, self.turn?.progress === turn.progress else { return }
-                        animateRelease(turn, release: release)
-                    }
                 } else {
                     visibleSheet(pages, imageSize: frame, window: size, translation: pan,
                                  scale: zoom, interactive: turn == nil, numberAppearance: sheetNumberAppearance)
@@ -909,8 +960,16 @@ struct ReaderView: View {
         self.turn?.release = .init(commit: commit, velocity: velocity)
     }
 
-    private func animateRelease(_ turn: Turn, release: Turn.Release) {
+    private func animateRelease(_ turn: Turn, release: Turn.Release) async {
+        // Give the animation's starting pose a chance to render after a quick tap or flick.
+        await Task.yield()
+        guard !Task.isCancelled, self.turn?.settlement == turn.settlement else { return }
         let commit = release.commit
+        guard ready(turn.destination) else {
+            self.turn = nil
+            if commit { step(Int(turn.side) * direction) } else { dequeue() }
+            return
+        }
         let end: CGFloat = commit ? 1 : 0
         let position = turn.progress.position
         let remaining = abs(end - position.fraction)
@@ -925,6 +984,11 @@ struct ReaderView: View {
         } completion: {
             finishTurn(turn, commit: commit)
         }
+        // An interrupted or removed animation must not leave the input queue blocked.
+        do {
+            try await Task.sleep(for: .seconds(duration + 0.15))
+            finishTurn(turn, commit: commit)
+        } catch { return }
     }
 
     private func finishSettlingTurn() {
@@ -934,7 +998,7 @@ struct ReaderView: View {
 
     private func finishTurn(_ turn: Turn, commit: Bool) {
         // Another gesture can take over before the animation completion runs.
-        guard self.turn?.progress === turn.progress else { return }
+        guard self.turn?.settlement == turn.settlement else { return }
         self.turn = nil
         if commit { jump(turn.destination) } else { dequeue() }
     }
@@ -1075,7 +1139,7 @@ struct ReaderView: View {
                 let page = forward ? 0 : target.count - 1
                 var prepared = [Int: CGImage]()
                 for index in try await preparePages(in: target, at: page) {
-                    prepared[index] = try await PageCache.shared.image(target, page: index)
+                    prepared[index] = try await store.pageCache.image(target, page: index)
                 }
                 try Task.checkCancellation()
                 guard store.reading == volume.id else { return }
@@ -1180,7 +1244,61 @@ extension ReaderView {
     }
 
     private func syncAIImages() {
-        if !aiDisplayLocked { aiImages = pageAI.displayed }
+        if !aiDisplayLocked {
+            aiImages = pageAI.showOriginal ? [:] : pageAI.displayed.merging(preloadedAI) { _, preloaded in preloaded }
+        }
+    }
+
+    private func loadPreloadedAI(_ key: PreloadedReadKey) async {
+        let results = BookAIResults(directory: store.aiPreloadDirectory(for: book.id))
+        var files = [AIPageLocation: URL]()
+        if !key.locations.isEmpty, let plan = results.selectedPlan {
+            for item in book.volumes {
+                let locations = key.locations.filter { $0.volume == item.id }
+                guard !locations.isEmpty, let revision = try? BookAIResults.sourceRevision(item) else { continue }
+                for location in locations {
+                    files[location] = results.file(plan: plan, volume: item, revision: revision, page: location.page)
+                }
+            }
+        }
+        let images = files.isEmpty ? [:] : await PageAIEngine.preloadedImages(files)
+        guard !Task.isCancelled, key == preloadReadKey else { return }
+        preloadedAI = images
+        loadedPreload = key
+        syncAIImages()
+    }
+
+    private func preloadConfirmationText(services: [String], bytes: Int) -> String {
+        var paragraphs = [String]()
+        if !services.isEmpty {
+            let destinations = Set(services).sorted().joined(separator: "、")
+            let total = book.volumes.reduce(0) { $0 + $1.count }
+            paragraphs.append(AppText.format("预加载会将本书最多 \(total) 页发送给 \(destinations)。服务商可能按请求收费。"))
+        }
+        if bytes > 0 {
+            let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+            paragraphs.append(AppText.format("首次使用需要下载约 \(size) 的本机模型。"))
+        }
+        return paragraphs.joined(separator: "\n\n")
+    }
+
+    private func requestPreload(_ mode: BookAIPlan.Mode) {
+        guard !store.isPrivate, !bookPreload.running else { return }
+        pageAI.message = nil
+        let plan = BookAIPlan(requests: mode.operations.map(pageAI.request))
+        do {
+            let services = try plan.remoteServices()
+            let bytes = plan.downloads.reduce(0) { $0 + $1.1 }
+            if services.isEmpty, bytes == 0 { startPreload(plan) }
+            else { pendingAI = .preload(plan, services: services, downloadBytes: bytes) }
+        } catch { pageAI.message = error.localizedDescription }
+    }
+
+    private func startPreload(_ plan: BookAIPlan) {
+        guard !store.isPrivate, !bookPreload.running else { return }
+        for (operation, _) in plan.downloads { PageAIEngine.approveModelDownload(for: operation) }
+        pageAI.showOriginal = false
+        bookPreload.start(plan, book: book, in: store)
     }
 
     private var aiConfirmationPresented: Binding<Bool> {
@@ -1227,6 +1345,8 @@ extension ReaderView {
                   pageAI.request(request.operation).account == request.account else { return }
             pageAI.approve(request)
             pageAI.process(request, volume: volume, pages: pages)
+        case let .preload(plan, _, _):
+            startPreload(plan)
         }
     }
 
@@ -1257,7 +1377,7 @@ extension ReaderView {
         let topInset = height + 32
         let bottomInset = Self.controlsHeight * controlScale + 32
         return ZStack(alignment: .top) {
-            if menuVisible {
+            if menuVisible && (book.mode != .scrolling || readerPanel != nil) {
                 Color.clear.contentShape(Rectangle())
                     .gesture(SpatialTapGesture().onEnded { tap in
                         guard pageSeek == nil else { return }
@@ -1316,12 +1436,13 @@ extension ReaderView {
             ReaderButton(icon: "chevron.backward", title: "返回", pressOffset: -4) { closeReader(nil) }
             ReaderToolbarButton(motion: .transform(y: -3)) {
                 show(nil)
-                store.panel = .book(book.id)
+                if !store.isPrivate { store.panel = .book(book.id) }
             } label: {
                 BookTitle(info: book.info, size: 14, maxLogoWidth: 68, weight: .semibold)
                     .padding(.horizontal, 8).frame(height: 36)
                     .contentShape(Capsule())
             }
+            .disabled(store.isPrivate)
             .accessibilityHint("打开书籍信息")
             .help("书籍信息")
             Button {
@@ -1364,8 +1485,10 @@ extension ReaderView {
                     .disabled(magnification >= maximumZoom)
             }.fixedSize()
             Divider().frame(height: 20).padding(.horizontal, 5)
-            ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai, motion: .sparkle) {
-                show(readerPanel == .ai ? nil : .ai)
+            if !store.isPrivate {
+                ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai, motion: .sparkle) {
+                    show(readerPanel == .ai ? nil : .ai)
+                }
             }
             ReaderSettingsButton(selected: expanded) {
                 show(expanded ? nil : .options)
@@ -1405,14 +1528,18 @@ extension ReaderView {
                 }
             case .pages:
                 PagePicker(volume: volume, visiblePages: pages, thoughts: store.shelf.pageThoughts?[volume.id] ?? [:],
-                           canWrite: canAct(on: currentThought), write: { openThoughtFromPicker(at: currentThought.page) },
+                           canWrite: canWriteThought(at: currentPageLocation),
+                           write: { openThoughtFromPicker(at: currentPageLocation.page) },
                            editThought: openThoughtFromPicker) { index in
                     show(nil)
                     jumpWithUndo(index)
                 }
             case .ai:
                 ReaderAIPanel(state: pageAI, canProcess: aiReady,
-                              hasPreview: pageAI.hasPreview(volume: volume.id, pages: pages),
+                              hasPreview: pageAI.hasPreview(volume: volume.id, pages: pages) ||
+                                  pages.contains { preloadedAI[AIPageLocation(volume: volume.id, page: $0)] != nil },
+                              bookID: book.id, startPreload: requestPreload,
+                              clearPreload: { try bookPreload.clear(for: book.id, in: store) },
                               process: runAI, setEnabled: setAIEnabled,
                               selectProvider: selectAIProvider, selectEnhancer: selectEnhancer)
             case .options, .paper:
@@ -1428,7 +1555,8 @@ extension ReaderView {
                                 changed.volumes[index].separateCover = value
                                 store.edit(changed)
                             }
-                        }), fit: $fit, background: $background, brightness: $brightness,
+                        }), fit: $fit, scrollAlignment: $scrollAlignment, scrollWidth: $scrollWidth,
+                                      background: $background, brightness: $brightness,
                                       showPageNumbers: $showPageNumbers, coverBlur: $coverBlur,
                                       autoTurnEnabled: $autoTurnEnabled,
                                       autoTurnSeconds: Binding(get: { autoTurnInterval }, set: { value in
@@ -1459,6 +1587,8 @@ extension ReaderView {
     private var controls: some View {
         let vertical = book.mode != .scrolling && verticalTurning
         let order = book.rightToLeft ? -1 : 1
+        let location = currentPageLocation
+        let marked = volume.marks.contains(location.page)
         let pageCue = vertical ? CGSize(width: 0, height: order == direction ? 4 : -4) : CGSize(width: 4, height: 0)
         return HStack(spacing: 14) {
             ReaderToolbarButton(motion: .transform(x: -pageCue.width, y: -pageCue.height)) { step(-order) } label: {
@@ -1471,6 +1601,11 @@ extension ReaderView {
                 .disabled(readerPanel != nil)
                 .allowsHitTesting(readerPanel == nil)
             Text("\((pageSeek?.target ?? start) + 1) / \(volume.count)").miFont(13).monospacedDigit().fixedSize()
+            ReaderButton(icon: marked ? "bookmark.fill" : "bookmark",
+                         title: marked ? "移除书签" : "添加书签", selected: marked) {
+                setPageBookmark(!marked, at: location)
+            }
+            .disabled(readerPanel != nil || pageSeek != nil || !canAct(on: location))
             ReaderButton(icon: readerPanel == .pages ? "square.grid.2x2.fill" : "square.grid.2x2",
                          title: ReaderPanel.pages.rawValue, selected: readerPanel == .pages) {
                 show(readerPanel == .pages ? nil : .pages)
@@ -1498,6 +1633,13 @@ extension ReaderView {
     }
 
     private func continuous(_ size: CGSize) -> some View {
+        let column = ReaderScrollColumn(viewportWidth: size.width, widthFraction: scrollWidth,
+                                        zoom: displayedScrollZoom, alignment: scrollAlignment)
+        let alignment: Alignment = switch scrollAlignment {
+        case .left: .topLeading
+        case .center: .top
+        case .right: .topTrailing
+        }
         return ScrollView([.horizontal, .vertical]) {
             LazyVStack(spacing: 0) {
                 ForEach(book.volumes) { item in
@@ -1510,8 +1652,7 @@ extension ReaderView {
                             visibleLocations.insert(location)
                             updatePosition()
                         }
-                        .frame(width: size.width * displayedScrollZoom)
-                        .modifier(thoughtMotion(at: location, height: size.height * 0.5, enabled: true))
+                        .frame(width: column.pageWidth)
                         .overlay(alignment: .bottomTrailing) {
                             if showPageNumbers && visibleLocations.contains(location) {
                                 ReaderPageNumber(index: index, appearance: pageNumbers.appearance)
@@ -1523,17 +1664,26 @@ extension ReaderView {
                 }
                 Button("读完本书") { complete() }
                     .buttonStyle(.glassCapsuleProminent).padding(.vertical, 75)
-            }.scrollTargetLayout()
+            }
+            .scrollTargetLayout()
+            .frame(width: column.contentWidth, alignment: alignment)
         }
-        .scrollDisabled(menuVisible || scrollHold || pageSeek != nil || thoughtPage != nil)
+        .scrollDisabled(readerPanel != nil || scrollHold || pageSeek != nil || thoughtPage != nil || finished || problem != nil)
         .scrollPosition($scrollPosition, anchor: .top)
         .background {
             ScrollZoomFrames(scale: scrollZoom) { scale in
-                let offset = scrollPosition.point ?? scrollOffset
-                let next = ReaderZoom.scrollOffset(offset, from: displayedScrollZoom, to: scale, around: scrollFocus)
+                let next = ReaderScrollColumn(viewportWidth: size.width, widthFraction: scrollWidth,
+                                              zoom: scale, alignment: scrollAlignment)
+                let offset = next.offset(scrollPosition.point ?? scrollOffset, from: column, around: scrollFocus)
                 displayedScrollZoom = scale
-                scrollPosition.scrollTo(point: next)
+                scrollPosition.scrollTo(point: offset)
             }
+        }
+        .onChange(of: scrollWidth) { previous, _ in
+            let before = ReaderScrollColumn(viewportWidth: size.width, widthFraction: previous,
+                                            zoom: displayedScrollZoom, alignment: scrollAlignment)
+            let focus = CGPoint(x: size.width / 2, y: 0)
+            scrollPosition.scrollTo(point: column.offset(scrollPosition.point ?? scrollOffset, from: before, around: focus))
         }
         .onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, offset in
             scrollOffset = offset
@@ -1554,7 +1704,7 @@ extension ReaderView {
             bookmarkPull.session?.distance = distance
         }
         .overlay { ScrollPullFeedback(pull: bookmarkPull) }
-        .accessibilityAction(named: "写想法") { openThought(at: Location(volume: volume.id, page: volume.page)) }
+        .accessibilityAction(named: "写想法") { openThought(at: currentPageLocation) }
         .onAppear {
             scrollPosition.scrollTo(id: Location(volume: volume.id, page: volume.page), anchor: .top)
             scrollReady = true
@@ -1568,8 +1718,12 @@ extension ReaderView {
             scrollPhase = phase
             store.input()
         }
-        .simultaneousGesture(SpatialTapGesture().onEnded { tap in openControls(at: tap.location) })
-        .highPriorityGesture(scrollSeekGesture(size: size), isEnabled: gestures.holdDragEnabled && !menuVisible)
+        .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+            guard readerPanel == nil, thoughtPage == nil, pageSeek == nil, !scrollHold else { return }
+            if store.controlsVisible { closeControls(at: tap.location, in: size) }
+            else { openControls(at: tap.location) }
+        })
+        .simultaneousGesture(scrollSeekGesture(size: size), isEnabled: gestures.holdDragEnabled && !menuVisible)
         .onChange(of: scrollHold) {
             if !scrollHold && pageSeek?.source == .scrolling {
                 Task { @MainActor in
@@ -1617,23 +1771,24 @@ extension ReaderView {
     }
 
     private func completeBookmarkPull(_ session: PagePullSession) {
-        let location = session.location
-        let marked = !session.wasBookmarked
-        guard pageInputEnabled, canAct(on: location),
-              store.setBookmark(marked, volume: location.volume, page: location.page) else { return }
+        guard pageInputEnabled else { return }
+        setPageBookmark(!session.wasBookmarked, at: session.location)
+    }
+
+    private func setPageBookmark(_ marked: Bool, at location: Location) {
+        guard canAct(on: location), store.setBookmark(marked, volume: location.volume, page: location.page) else { return }
         store.input()
         bookmarkAdded = marked
         bookmarkNotice = Date()
     }
 
-    private var currentThought: Location {
+    private var currentPageLocation: Location {
         Location(volume: volume.id, page: book.mode == .scrolling ? volume.page : start)
     }
 
     private var readyThought: Location? {
         guard let location = pendingThought, location.volume == volume.id, problem == nil,
               store.panel == nil, canAct(on: location) else { return nil }
-        if book.mode == .scrolling && scrollTo != location { return nil }
         return location
     }
 
@@ -1641,7 +1796,10 @@ extension ReaderView {
         guard store.reading == volume.id, problem == nil, (0..<volume.count).contains(page) else { return }
         let location = Location(volume: volume.id, page: page)
         show(nil)
-        if pages.contains(page), canAct(on: location) {
+        if book.mode == .scrolling {
+            if page != volume.page { jumpWithUndo(page) }
+            openThought(at: location)
+        } else if pages.contains(page), canAct(on: location) {
             openThought(at: location)
         } else {
             jumpWithUndo(page)
@@ -1650,7 +1808,7 @@ extension ReaderView {
     }
 
     private func openThought(at location: Location) {
-        guard thoughtPage == nil, canAct(on: location) else { return }
+        guard thoughtPage == nil, canWriteThought(at: location) else { return }
         pendingThought = nil
         store.input()
         thoughtDraft = store.shelf.pageThoughts?[location.volume]?[location.page] ?? ""
@@ -1659,6 +1817,33 @@ extension ReaderView {
         closingThought = nil
         store.controlsVisible = false
         withAnimation(zoomMotion) { thoughtPage = location }
+    }
+
+    private func scrollThoughtEditor(at location: Location, in size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("第 \(location.page + 1) 页").miFont(13, .medium).foregroundStyle(.secondary)
+                Spacer()
+                Button("完成", action: closeThought).buttonStyle(.glassCapsule)
+            }
+            .padding(.horizontal, 12).padding(.top, 10)
+            PageThoughtEditor(text: $thoughtDraft, editing: thoughtPage == location,
+                              closing: closingThought?.location == location, saveFailed: thoughtSaveFailed,
+                              dismissDrag: thoughtDismissDrag(pullBackThought), pullBack: pullBackThought,
+                              close: closeThought, save: { saveThoughtDraft() })
+        }
+        .frame(width: min(520, size.width - 36), height: min(280, size.height * 0.45))
+        .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 20))
+        .clipShape(.rect(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.26), radius: 16, y: 5)
+        .offset(y: thoughtPullBack)
+    }
+
+    private func canWriteThought(at location: Location) -> Bool {
+        if book.mode != .scrolling { return canAct(on: location) }
+        guard store.reading == volume.id, !crossing, problem == nil,
+              let target = book.volumes.first(where: { $0.id == location.volume }) else { return false }
+        return (0..<target.count).contains(location.page)
     }
 
     @discardableResult
@@ -1781,7 +1966,8 @@ extension ReaderView {
     }
 
     private func updatePosition() {
-        guard pageSeek == nil, !scrollHold, scrollReady, let location = scrollTo, visibleLocations.contains(location),
+        guard pageSeek == nil, thoughtPage == nil, !scrollHold, scrollReady,
+              let location = scrollTo, visibleLocations.contains(location),
               let current = store.reading, let at = store.shelf.locate(current),
               let target = book.volumes.first(where: { $0.id == location.volume }) else { return }
         if current != target.id {
@@ -1872,18 +2058,14 @@ extension ReaderView {
                 .clipped()
         }
 
-        private var dismissDrag: some Gesture {
-            DragGesture(coordinateSpace: .global)
-                .onChanged { pullBack($0.translation.height, false) }
-                .onEnded { pullBack($0.translation.height, true) }
-        }
+        private var dismissDrag: some Gesture { thoughtDismissDrag(pullBack) }
     }
 
     private struct ScrollPullFeedback: View {
         let pull: BookmarkPullState
 
         var body: some View {
-            if let session = pull.session, session.action == .bookmark { PagePullFeedback(session: session) }
+            if let session = pull.session { PagePullFeedback(session: session) }
         }
     }
 
@@ -1893,19 +2075,31 @@ extension ReaderView {
         var body: some View {
             let distance = session.distance * session.action.direction
             let ready = ReaderBookmarkGesture.commits(distance)
-            let title: LocalizedStringKey = session.wasBookmarked
-                ? (ready ? "松手移除书签" : "下拉移除书签")
-                : (ready ? "松手添加书签" : "下拉添加书签")
-            Label(title, systemImage: ready != session.wasBookmarked ? "bookmark.fill" : "bookmark")
+            let thought = session.action == .thought
+            let title: LocalizedStringKey = if thought {
+                ready ? "松手写想法" : "上拉写想法"
+            } else if session.wasBookmarked {
+                ready ? "松手移除书签" : "下拉移除书签"
+            } else {
+                ready ? "松手添加书签" : "下拉添加书签"
+            }
+            let icon = thought ? "square.and.pencil" : (ready != session.wasBookmarked ? "bookmark.fill" : "bookmark")
+            Label(title, systemImage: icon)
                 .miFont(13, .medium)
                 .foregroundStyle(ready ? Color.boom : .secondary)
                 .frame(height: ReaderBookmarkGesture.pullDistance)
                 .opacity(min(1, max(0, distance / ReaderBookmarkGesture.pullDistance)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: thought ? .bottom : .top)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
     }
+}
+
+private func thoughtDismissDrag(_ pullBack: @escaping (CGFloat, Bool) -> Void) -> some Gesture {
+    DragGesture(coordinateSpace: .global)
+        .onChanged { pullBack($0.translation.height, false) }
+        .onEnded { pullBack($0.translation.height, true) }
 }
 
 private struct PageThoughtEditor<DismissDrag: Gesture>: View {
@@ -2079,7 +2273,7 @@ private struct AsyncPage: View {
             do {
                 try await store.prepareCloudFile(volume)
                 try Task.checkCancellation()
-                let page = try await PageCache.shared.image(volume, page: index, pixels: pixels)
+                let page = try await store.pageCache.image(volume, page: index, pixels: pixels)
                 try Task.checkCancellation()
                 image = page
                 opened()

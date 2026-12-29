@@ -164,6 +164,8 @@ struct ReaderOptions: View {
     @Binding var direction: PageDirection
     @Binding var separateCover: Bool
     @Binding var fit: PaperFit
+    @Binding var scrollAlignment: ReaderScrollAlignment
+    @Binding var scrollWidth: Double
     @Binding var background: PaperColor
     @Binding var brightness: Double
     @Binding var showPageNumbers: Bool
@@ -178,6 +180,20 @@ struct ReaderOptions: View {
         VStack(alignment: .leading, spacing: 15) {
             option("阅读模式") {
                 ReaderSegments(label: "阅读模式", selection: $mode, options: DisplayMode.allCases.map { ($0, $0.title) })
+            }
+            if mode == .scrolling {
+                option("页面位置") {
+                    ReaderSegments(label: "页面位置", selection: $scrollAlignment,
+                                   options: ReaderScrollAlignment.allCases.map { ($0, $0.rawValue) })
+                }
+                HStack(spacing: 10) {
+                    Text("页面宽度").miFont(13, .medium).fixedSize()
+                    Slider(value: $scrollWidth, in: ReaderScrollColumn.widthRange, step: 0.05)
+                        .accessibilityLabel("页面宽度")
+                    Text(ReaderScrollColumn.clampedWidth(scrollWidth), format: .percent.precision(.fractionLength(0)))
+                        .miFont(12).monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 42, alignment: .trailing)
+                }
             }
             Divider()
             if mode != .scrolling {

@@ -106,6 +106,15 @@ struct ReaderInteractionTests {
         precondition(zoomed == CGPoint(x: 600, y: 6980))
         precondition(ReaderZoom.scrollOffset(zoomed, from: 2, to: 1, around: focus) == offset)
 
+        let rightColumn = ReaderScrollColumn(viewportWidth: 800, widthFraction: 0.5, zoom: 1, alignment: .right)
+        let widerColumn = ReaderScrollColumn(viewportWidth: 800, widthFraction: 0.75, zoom: 1, alignment: .right)
+        precondition(rightColumn.pageWidth == 400 && rightColumn.contentWidth == 800)
+        precondition(widerColumn.offset(CGPoint(x: 0, y: 600), from: rightColumn, around: .zero) == CGPoint(x: 0, y: 900))
+        let expandedColumn = ReaderScrollColumn(viewportWidth: 800, widthFraction: 0.5, zoom: 3, alignment: .right)
+        precondition(expandedColumn.contentWidth == 1200)
+        precondition(expandedColumn.offset(.zero, from: rightColumn, around: CGPoint(x: 650, y: 0)).x == 100)
+        precondition(expandedColumn.offset(.zero, from: rightColumn, around: CGPoint(x: 800, y: 0)).x == 400)
+
         _ = NSApplication.shared
         let view = PageInput.InputView(frame: CGRect(origin: .zero, size: windowSize))
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)

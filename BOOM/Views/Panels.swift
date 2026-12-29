@@ -35,6 +35,7 @@ struct PanelBody: View {
         case .onboarding: OnboardingView()
         case .cloudImport(let destination): CloudBrowser(destination: destination)
         case .localTransfer: LocalTransferView()
+        case .privateSelection: PrivateBookSelection()
         case .settings: PreferencesView().clipShape(RoundedRectangle(cornerRadius: 26))
         case .groups: GroupsView()
         case .history(let key): HistoryView(key: key)

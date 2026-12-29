@@ -11,9 +11,11 @@ final class ComicArchive {
     private(set) var members = [Member]()
     private var cursor: OpaquePointer?
     private var position = -1
+    private let memory: NSData?
 
-    init(_ url: URL) throws {
+    init(_ url: URL, bytes: Data? = nil) throws {
         self.url = url
+        memory = bytes.map { $0 as NSData }
         try rewind()
         while let entry = try advance() {
             guard let path = archive_entry_pathname_utf8(entry) ?? archive_entry_pathname(entry) else { continue }
@@ -28,6 +30,7 @@ final class ComicArchive {
     // The member table is immutable after indexing and shared by both cursors.
     init(sharingIndexOf archive: ComicArchive) throws {
         url = archive.url
+        memory = archive.memory
         members = archive.members
         try rewind()
     }
@@ -56,7 +59,9 @@ final class ComicArchive {
         archive_read_support_format_rar(cursor)
         archive_read_support_format_rar5(cursor)
         archive_read_support_format_7zip(cursor)
-        guard archive_read_open_filename(cursor, url.path, 65536) == 0 else { throw failure() }
+        let status = memory.map { archive_read_open_memory(cursor, $0.bytes, $0.length) }
+            ?? archive_read_open_filename(cursor, url.path, 65536)
+        guard status == 0 else { throw failure() }
         position = -1
     }
 

@@ -126,20 +126,11 @@ struct BrowserView: View {
                             .accessibilityHidden(store.tab != tab)
                     }
                 }
-                .animation(reduceMotion ? nil : .smooth(duration: 0.30)) { content in
-                    content.offset(y: -CGFloat(selected) * viewport.size.height)
-                }
+                .offset(y: -CGFloat(selected) * viewport.size.height)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: store.tab)
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
                 .clipped()
-                .overlay {
-                    VStack(spacing: 0) {
-                        scrollEdgeFade(.top).frame(height: BrowserScrollEdge.top)
-                        Spacer(minLength: 0)
-                        scrollEdgeFade(.bottom).frame(height: BrowserScrollEdge.bottom)
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
+                .browserEdgeFade(over: pageBackground)
                 .contentShape(Rectangle())
             }
         }
@@ -194,9 +185,7 @@ struct BrowserView: View {
                 .frame(maxWidth: .infinity, minHeight: contentSize.height, alignment: .topLeading)
                 .id(BrowserAnchor.top)
             }
-            .contentMargins(.top, BrowserScrollEdge.top, for: .scrollContent)
-            .contentMargins(.bottom, BrowserScrollEdge.bottom, for: .scrollContent)
-            .coordinateSpace(name: BrowserScrollEdge.viewport)
+            .browserScrollViewport()
             .defaultScrollAnchor(.top)
             .onChange(of: store.tab, initial: true) { _, active in
                 if active == tab { proxy.scrollTo(BrowserAnchor.top, anchor: .top) }
@@ -215,16 +204,6 @@ struct BrowserView: View {
                 }
             }
         }
-    }
-
-    private func scrollEdgeFade(_ edge: VerticalEdge) -> some View {
-        LinearGradient(stops: [
-            .init(color: pageBackground, location: 0),
-            .init(color: pageBackground.opacity(0.85), location: 0.18),
-            .init(color: pageBackground.opacity(0.42), location: 0.46),
-            .init(color: pageBackground.opacity(0.08), location: 0.76),
-            .init(color: pageBackground.opacity(0), location: 1),
-        ], startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
     }
 
     @ViewBuilder private func page(_ tab: SectionTab, size: CGSize, proxy: ScrollViewProxy) -> some View {
@@ -260,13 +239,13 @@ struct BrowserView: View {
                 }
                 menuButton(.add, icon: "Import", title: "添加漫画")
                 Button { store.refreshBookMetadata() } label: {
-                    headerControl {
+                    Group {
                         if store.metadataProgress != nil {
                             ProgressView().controlSize(.small)
                         } else {
                             Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .medium))
                         }
-                    }
+                    }.shelfHeaderControl()
                 }
                 .disabled(store.metadataProgress != nil || store.shelf.books.isEmpty)
                 .help("刷新书库并刮削漫画资料").accessibilityLabel("刷新书库资料")
@@ -278,9 +257,9 @@ struct BrowserView: View {
     }
 
     private func headerIcon(_ name: String) -> some View {
-        headerControl {
-            Glyph(name).foregroundStyle(Color(white: scheme == .dark ? 0.86 : 0.13))
-        }
+        Glyph(name)
+            .foregroundStyle(Color(white: scheme == .dark ? 0.86 : 0.13))
+            .shelfHeaderControl()
     }
 
     private func menuButton(_ menu: LibraryMenu, icon: String, title: String) -> some View {
@@ -299,7 +278,7 @@ struct BrowserView: View {
         let rowCount = switch menu {
         case .add: 3
         case .sort: Preferences.sortOptions.count + 4
-        case .display: 4
+        case .display: 3
         }
         return VStack(spacing: 2) {
             switch menu {
@@ -318,11 +297,10 @@ struct BrowserView: View {
                 menuRow("正序", index: Preferences.sortOptions.count + 2, selected: !descending) { descending = false }
                 menuRow("倒序", index: Preferences.sortOptions.count + 3, selected: descending) { descending = true }
             case .display:
-                menuRow("封面网格", index: 0, selected: !list) { list = false }
-                menuRow("列表", index: 1, selected: list) { list = true }
+                menuRow("管理分组", index: 0) { store.panel = .groups }
+                menuRow("设置", index: 1) { store.panel = .settings }
                 Divider().padding(.vertical, 3)
-                menuRow("管理分组", index: 2) { store.panel = .groups }
-                menuRow("设置", index: 3) { store.panel = .settings }
+                menuRow("隐私书库", index: 2) { store.showPrivateShelf() }
             }
         }
         .onAppear { focusedMenuRow = 0 }
@@ -357,10 +335,6 @@ struct BrowserView: View {
         .buttonStyle(.plain)
         .focused($focusedMenuRow, equals: index)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func headerControl<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content().frame(width: 40, height: 40).contentShape(Rectangle())
     }
 
     private var groups: some View {
@@ -486,8 +460,7 @@ struct BrowserView: View {
                 }
             }.browserEdgeBlur().frame(maxWidth: .infinity, minHeight: max(0, minHeight))
         } else {
-            LazyVGrid(columns: list ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 96, maximum: 120), spacing: 24)],
-                      alignment: .leading, spacing: list ? 12 : 8) {
+            ShelfBookGrid(list: list) {
                 ForEach(results) { book in
                     Button {
                         if isSearch { store.recordSearch() }
@@ -526,12 +499,24 @@ private struct BrowserScrollEdge: ViewModifier {
     static let top: CGFloat = 38
     static let bottom: CGFloat = 40
     static let viewport = "browserViewport"
+    static let margins = EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0)
 
+    let margins: EdgeInsets
     @Environment(\.pixelLength) private var pixelLength
 
+    static func fade(_ edge: VerticalEdge, over background: Color) -> some View {
+        LinearGradient(stops: [
+            .init(color: background, location: 0),
+            .init(color: background.opacity(0.85), location: 0.18),
+            .init(color: background.opacity(0.42), location: 0.46),
+            .init(color: background.opacity(0.08), location: 0.76),
+            .init(color: background.opacity(0), location: 1),
+        ], startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+    }
+
     func body(content: Content) -> some View {
-        let top = Self.top
-        let bottom = Self.bottom
+        let top = margins.top
+        let bottom = margins.bottom
         let coordinateSpace = Self.viewport
         let sampleStep = pixelLength
         return content.visualEffect { effect, geometry in
@@ -553,13 +538,47 @@ private struct BrowserScrollEdge: ViewModifier {
 }
 
 extension View {
-    func browserEdgeBlur() -> some View { modifier(BrowserScrollEdge()) }
+    func browserEdgeBlur(margins: EdgeInsets = BrowserScrollEdge.margins) -> some View {
+        modifier(BrowserScrollEdge(margins: margins))
+    }
+
+    func browserScrollViewport(margins: EdgeInsets = BrowserScrollEdge.margins) -> some View {
+        contentMargins(.top, margins.top, for: .scrollContent)
+            .contentMargins(.bottom, margins.bottom, for: .scrollContent)
+            .coordinateSpace(name: BrowserScrollEdge.viewport)
+    }
+
+    func browserEdgeFade(over background: Color, margins: EdgeInsets = BrowserScrollEdge.margins) -> some View {
+        overlay {
+            VStack(spacing: 0) {
+                BrowserScrollEdge.fade(.top, over: background).frame(height: margins.top)
+                Spacer(minLength: 0)
+                BrowserScrollEdge.fade(.bottom, over: background).frame(height: margins.bottom)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    func shelfHeaderControl() -> some View {
+        frame(width: 40, height: 40).contentShape(Rectangle())
+    }
 }
 
-private struct BookCell: View {
+struct ShelfBookGrid<Content: View>: View {
+    let list: Bool
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        LazyVGrid(columns: list ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 96, maximum: 120), spacing: 24)],
+                  alignment: .leading, spacing: list ? 12 : 8, content: content)
+    }
+}
+
+struct BookCell: View {
     let book: Book
     let list: Bool
-    let query: BookSearch
+    var query = BookSearch("")
 
     var body: some View {
         let info = book.info

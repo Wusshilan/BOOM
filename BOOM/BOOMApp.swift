@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Library.shared.lockPrivateShelf()
         Library.shared.closeReader()
     }
 }
@@ -50,21 +51,21 @@ struct BOOMApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button(AppText.string("从本机添加", locale: language.locale)) { store.choose() }.keyboardShortcut("o")
-                    .disabled(store.busy || store.panel != nil)
+                    .disabled(store.busy || store.panel != nil || store.privateScreen)
                 Button(AppText.string("设置书库文件夹", locale: language.locale)) { store.chooseLibraryFolder() }
-                    .disabled(store.busy || store.panel != nil)
+                    .disabled(store.busy || store.panel != nil || store.privateScreen)
                 Button(AppText.string("从云添加", locale: language.locale)) { store.panel = .cloudImport(nil) }
-                    .disabled(store.busy || store.panel != nil)
+                    .disabled(store.busy || store.panel != nil || store.privateScreen)
                 Button(AppText.string("局域网传书", locale: language.locale)) { store.panel = .localTransfer }
-                    .disabled(store.busy || store.panel != nil)
+                    .disabled(store.busy || store.panel != nil || store.privateScreen)
             }
             CommandGroup(replacing: .appSettings) {
                 Button(AppText.string("设置", locale: language.locale)) { store.panel = .settings }.keyboardShortcut(",")
-                    .disabled(store.busy || store.panel != nil)
+                    .disabled(store.busy || store.panel != nil || store.privateScreen)
             }
             CommandGroup(after: .help) {
                 Button(AppText.string("开始引导", locale: language.locale)) { store.panel = .onboarding }
-                    .disabled(store.busy || store.panel != nil || store.reading != nil)
+                    .disabled(store.busy || store.panel != nil || store.privateScreen || store.reading != nil)
             }
             CommandMenu(AppText.string("导航", locale: language.locale)) {
                 Group {
@@ -72,11 +73,13 @@ struct BOOMApp: App {
                     Button(AppText.string("书库", locale: language.locale)) { navigate(.books) }.keyboardShortcut("2")
                     Button(AppText.string("搜索", locale: language.locale)) { navigate(.search) }.keyboardShortcut("f")
                 }.disabled(store.panel?.isOnboarding == true)
+
             }
         }
     }
 
     private func navigate(_ tab: SectionTab) {
+        store.leavePrivateShelf()
         store.panel = nil
         store.tab = tab
         if tab == .search { store.focusSearch += 1 }
@@ -99,11 +102,19 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var store = store
-        let readingLocation = store.reading.flatMap { store.shelf.locate($0) }
+        let readerStore = store.privateLibrary ?? store
+        let readingLocation = readerStore.reading.flatMap { readerStore.shelf.locate($0) }
         ZStack {
             ZStack {
-                if readingLocation == nil || readerDismissal > 0 || readerCloseAnimation != nil || pinchReturnAnimation != nil {
-                    InterfaceScale { BrowserView() }
+                let showShelf = readingLocation == nil || readerDismissal > 0 || readerCloseAnimation != nil || pinchReturnAnimation != nil
+                if store.privateScreen || showShelf {
+                    Group {
+                        InterfaceScale {
+                            if store.privateScreen { PrivateShelfView() }
+                            else { BrowserView() }
+                        }
+                    }
+                        .opacity(showShelf ? 1 : 0)
                         .scaleEffect(reduceMotion ? 1 : (readingLocation == nil ? 1 : 0.97 + 0.03 * readerDismissal))
                         .overlay { Color.black.opacity(readingLocation == nil || reduceMotion ? 0 : 0.22 * (1 - readerDismissal)) }
                         .allowsHitTesting(readingLocation == nil)
@@ -111,10 +122,10 @@ struct MainView: View {
                         .transition(.identity)
                 }
                 if let at = readingLocation {
-                    let book = store.shelf.books[at.book]
+                    let book = readerStore.shelf.books[at.book]
                     let volume = book.volumes[at.volume]
                     ReaderView(book: book, volume: volume, pinchCloseProgress: { progress in
-                        guard store.reading == volume.id, readerCloseAnimation == nil, !reduceMotion else { return }
+                        guard readerStore.reading == volume.id, readerCloseAnimation == nil, !reduceMotion else { return }
                         if progress > 0 {
                             pinchReturnAnimation = nil
                             readerDismissal = progress
@@ -130,6 +141,7 @@ struct MainView: View {
                     }, closeReader: { completion in
                         animateReaderClose(volume.id, completion: completion)
                     })
+                    .environment(readerStore)
                     .id(book.id)
                     .clipShape(.rect(cornerRadius: reduceMotion ? 0 : 28 * readerDismissal))
                     .scaleEffect(reduceMotion ? 1 : 1 - 0.52 * readerDismissal)
@@ -147,7 +159,7 @@ struct MainView: View {
             .accessibilityHidden(store.panel != nil || store.busy)
             ZStack {
                 if let panel = store.panel, !panel.isOnboarding {
-                    Color.black.opacity(0.14).ignoresSafeArea().onTapGesture { store.panel = nil }
+                    Color.black.opacity(0.14).ignoresSafeArea().onTapGesture { dismissPanel() }
                         .transition(reduceMotion ? .identity : .opacity)
                         .zIndex(0)
                 }
@@ -161,7 +173,7 @@ struct MainView: View {
                     .onExitCommand {
                         if store.busy { store.cancelScan() }
                         else if panel.isOnboarding { store.finishOnboarding() }
-                        else { store.panel = nil }
+                        else { dismissPanel() }
                     }
                     .transition(panel.isOnboarding ? (reduceMotion ? .identity : .opacity) :
                                 GlassPresentation.transition(reduceMotion: reduceMotion))
@@ -201,7 +213,7 @@ struct MainView: View {
         .onChange(of: icon, initial: true) { _, selected in
             NSApp.applicationIconImage = selected.dockImage
         }
-        .onChange(of: store.reading) {
+        .onChange(of: readerStore.reading) {
             readerCloseAnimation = nil
             pinchReturnAnimation = nil
             readerDismissal = 0
@@ -213,15 +225,15 @@ struct MainView: View {
             }
         }
         .onChange(of: readerExitRequest) {
-            if let volumeID = store.reading { animateReaderClose(volumeID) }
+            if let volumeID = readerStore.reading { animateReaderClose(volumeID) }
         }
-        .preferredColorScheme(store.reading != nil || theme == .system ? nil : theme == .dark ? .dark : .light)
+        .preferredColorScheme(readerStore.reading != nil || theme == .system ? nil : theme == .dark ? .dark : .light)
         .tint(.boom)
         .buttonBorderShape(.capsule)
         .scrollIndicators(.never, axes: [.horizontal, .vertical])
         .readerTypography()
         .dropDestination(for: URL.self) { urls, _ in
-            guard !store.busy, !urls.isEmpty else { return false }
+            guard !store.busy, !store.privateScreen, !urls.isEmpty else { return false }
             var destination: UUID?
             if case let .book(id) = store.panel { destination = id }
             store.scan(urls, addingTo: destination)
@@ -231,20 +243,33 @@ struct MainView: View {
             Button("好") { store.message = nil }
         } message: { Text(store.message ?? "") }
         .onReceive(clock) { _ in
-            store.tick()
+            readerStore.tick()
             if phase == .active { store.requestSync(automatic: true) }
         }
         .onChange(of: phase, initial: true) { _, _ in setActive() }
         .onChange(of: store.panel?.id) { _, _ in setActive() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in
+            store.lockPrivateShelf()
             store.active = false
             store.tick(pause: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            store.lockPrivateShelf()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
+            store.lockPrivateShelf()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in setActive() }
     }
 
+    private func dismissPanel() {
+        if case .privateSelection = store.panel, store.privateWorking { return }
+        store.panel = nil
+    }
+
     private func animateReaderClose(_ volumeID: UUID, completion: (() -> Void)? = nil) {
-        guard store.reading == volumeID, readerCloseAnimation == nil else { return }
+        let readerStore = store.privateLibrary ?? store
+        guard readerStore.reading == volumeID, readerCloseAnimation == nil else { return }
         let animation = UUID()
         readerCloseAnimation = animation
         pinchReturnAnimation = nil
@@ -252,8 +277,8 @@ struct MainView: View {
                       completionCriteria: .logicallyComplete) {
             readerDismissal = 1
         } completion: {
-            guard readerCloseAnimation == animation, store.reading == volumeID else { return }
-            store.closeReader()
+            guard readerCloseAnimation == animation, readerStore.reading == volumeID else { return }
+            readerStore.closeReader()
             readerCloseAnimation = nil
             readerDismissal = 0
             completion?()
@@ -366,10 +391,19 @@ struct Cover: View {
     @Environment(Library.self) private var store
     let volume: Volume
     var id: UUID? = nil
+
+    private var image: NSImage? {
+        if let session = store.privateSession {
+            let bytes = id.flatMap { session.cover($0) } ?? session.cover(volume.id)
+            return bytes.flatMap(NSImage.init(data:))
+        }
+        return id.flatMap { NSImage(contentsOf: store.cover($0)) } ?? NSImage(contentsOf: store.cover(volume.id))
+    }
+
     var body: some View {
         let _ = store.cloudCoverRevision
         Color.secondary.opacity(0.08).overlay {
-            if let image = id.flatMap({ NSImage(contentsOf: store.cover($0)) }) ?? NSImage(contentsOf: store.cover(volume.id)) {
+            if let image {
                 Image(nsImage: image).resizable().scaledToFill()
             } else { Image(systemName: "book.closed") }
         }.clipShape(RoundedRectangle(cornerRadius: 4))

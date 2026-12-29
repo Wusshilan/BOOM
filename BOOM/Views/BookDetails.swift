@@ -23,9 +23,8 @@ struct BookDetails: View {
     let book: Book
 
     private var entries: [VolumeEntry] {
-        let first = book.firstVolumeNumber
         let all = book.volumes.enumerated().map {
-            VolumeEntry(volume: $1, label: "第 \($0 + first) \(book.unit)")
+            VolumeEntry(volume: $1, label: book.label($1, index: $0))
         }
         return descending ? all.reversed() : all
     }
@@ -446,6 +445,8 @@ struct BookDetails: View {
             $0.readings.removeAll { ids.contains($0.volume) }
         }
         if !store.shelf.books.contains(where: { $0.id == book.id }) {
+            BookAIPreload.shared.stop(for: [book.id])
+            try? FileManager.default.removeItem(at: store.aiPreloadDirectory(for: book.id))
             for volume in book.volumes where volume.cloud != nil { store.removeCloudCache(volume) }
             for id in ids.union([book.id]) { try? FileManager.default.removeItem(at: store.cover(id)) }
             store.panel = nil

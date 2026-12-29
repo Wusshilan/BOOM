@@ -32,8 +32,47 @@ struct ReaderZoom {
                               height: pan.height + dy * (ratio - 1)), at: new)
     }
 
-    static func scrollOffset(_ offset: CGPoint, from old: CGFloat, to new: CGFloat, around point: CGPoint) -> CGPoint {
-        CGPoint(x: max(0, (offset.x + point.x) * new / old - point.x),
+    static func scrollOffset(_ offset: CGPoint, from old: CGFloat, to new: CGFloat, around point: CGPoint,
+                             fromInset: CGFloat = 0, toInset: CGFloat = 0) -> CGPoint {
+        CGPoint(x: max(0, (offset.x + point.x - fromInset) * new / old - point.x + toInset),
                 y: max(0, (offset.y + point.y) * new / old - point.y))
+    }
+}
+
+enum ReaderScrollAlignment: String, CaseIterable {
+    case left = "靠左", center = "居中", right = "靠右"
+
+    var fraction: CGFloat {
+        switch self {
+        case .left: 0
+        case .center: 0.5
+        case .right: 1
+        }
+    }
+}
+
+struct ReaderScrollColumn {
+    static let widthRange = 0.35...1.0
+    static let defaultWidth = 0.8
+
+    let viewportWidth: CGFloat
+    let widthFraction: Double
+    let zoom: CGFloat
+    let alignment: ReaderScrollAlignment
+
+    var pageWidth: CGFloat { max(1, viewportWidth * Self.clampedWidth(widthFraction) * zoom) }
+    var contentWidth: CGFloat { max(viewportWidth, pageWidth) }
+    private var leadingInset: CGFloat { (contentWidth - pageWidth) * alignment.fraction }
+
+    static func clampedWidth(_ fraction: Double) -> Double {
+        guard fraction.isFinite else { return defaultWidth }
+        return min(widthRange.upperBound, max(widthRange.lowerBound, fraction))
+    }
+
+    func offset(_ offset: CGPoint, from previous: Self, around point: CGPoint) -> CGPoint {
+        var next = ReaderZoom.scrollOffset(offset, from: previous.pageWidth, to: pageWidth, around: point,
+                                           fromInset: previous.leadingInset, toInset: leadingInset)
+        next.x = min(contentWidth - viewportWidth, next.x)
+        return next
     }
 }

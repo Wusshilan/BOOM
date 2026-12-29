@@ -56,6 +56,69 @@ struct BookInfo: Codable, Equatable {
 
 }
 
+struct ChapterNumber {
+    let number: Int
+    let unit: String
+
+    private static let pattern = try! NSRegularExpression(
+        pattern: #"第\s*([0-9]+|[零〇一二两兩三四五六七八九十百千]+)\s*([卷章话話回])"#
+    )
+    private static let digits = Dictionary(uniqueKeysWithValues:
+        "零一二三四五六七八九".enumerated().map { ($0.element, $0.offset) }
+        + [("〇", 0), ("两", 2), ("兩", 2)]
+    )
+    private static let places: [Character: Int] = ["十": 10, "百": 100, "千": 1000]
+
+    init?(_ name: String) {
+        let normalized = name.precomposedStringWithCompatibilityMapping
+        let matches = Self.pattern.matches(in: normalized, range: NSRange(normalized.startIndex..., in: normalized))
+        guard let match = matches.last,
+              let digits = Range(match.range(at: 1), in: normalized),
+              let unit = Range(match.range(at: 2), in: normalized),
+              let number = Self.parse(normalized[digits]) else { return nil }
+        self.number = number
+        self.unit = normalized[unit] == "話" ? "话" : String(normalized[unit])
+    }
+
+    private static func parse(_ text: Substring) -> Int? {
+        if text.first?.isASCII == true { return Int(text) }
+        if text.allSatisfy({ digits[$0] != nil }) {
+            return Int(text.compactMap { digits[$0].map(String.init) }.joined())
+        }
+        var total = 0
+        var digit: Int?
+        var previousPlace = Int.max
+        for character in text {
+            if let value = digits[character] {
+                guard digit == nil || digit == 0 else { return nil }
+                digit = value
+            } else if let place = places[character] {
+                guard place < previousPlace, digit != 0, digit != nil || total == 0 else { return nil }
+                total += (digit ?? 1) * place
+                previousPlace = place
+                digit = nil
+            }
+        }
+        return total + (digit ?? 0)
+    }
+
+    static func sortForImport(_ urls: [URL], fallbackName: (URL) -> String) -> [URL] {
+        urls.map { (url: $0, chapter: ChapterNumber($0.lastPathComponent), name: fallbackName($0)) }
+            .sorted { lhs, rhs in
+                switch (lhs.chapter, rhs.chapter) {
+                case let (left?, right?):
+                    if (left.unit == "卷") != (right.unit == "卷") { return left.unit == "卷" }
+                    if left.number != right.number { return left.number < right.number }
+                case (_?, nil): return true
+                case (nil, _?): return false
+                case (nil, nil): break
+                }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+            .map(\.url)
+    }
+}
+
 struct Volume: Codable, Identifiable, Equatable {
     var id = UUID()
     var url: URL
@@ -68,6 +131,7 @@ struct Volume: Codable, Identifiable, Equatable {
     var marks: Set<Int> = []
     var separateCover = true
     var name: String { url.deletingPathExtension().lastPathComponent }
+    var chapterNumber: ChapterNumber? { cloud == nil ? ChapterNumber(url.lastPathComponent) : nil }
 
     func start(of index: Int, mode: DisplayMode, landscape: IndexSet = []) -> Int {
         let bounded = min(max(index, 0), count - 1)
@@ -126,8 +190,9 @@ struct Book: Identifiable, Codable, Equatable {
         return !suffix.isEmpty && suffix.allSatisfy { $0 == "0" } ? 0 : 1
     }
 
-    func label(_ volume: Volume) -> String {
-        let index = volumes.firstIndex { $0.id == volume.id } ?? 0
+    func label(_ volume: Volume, index: Int? = nil) -> String {
+        if let chapter = volume.chapterNumber { return "第 \(chapter.number) \(chapter.unit)" }
+        let index = index ?? volumes.firstIndex { $0.id == volume.id } ?? 0
         return "第 \(index + firstVolumeNumber) \(unit)"
     }
 
@@ -209,12 +274,20 @@ struct Reading: Codable, Identifiable, Equatable {
     }
 }
 
+struct PrivateCleanup: Codable {
+    let covers: Set<UUID>
+    let folders: Set<String>
+}
+
 struct Shelf: Codable {
     var books = [Book]()
     var readings = [Reading]()
     var groups = [String]()
     var searches = [String]()
     var pageThoughts: [UUID: [Int: String]]?
+    var privateSourceIDs: Set<String>?
+    var privateCleanup: PrivateCleanup?
+    var pendingPrivateMove: Set<UUID>?
 
     mutating func setThought(_ text: String, volume: UUID, page: Int) {
         var thoughts = pageThoughts ?? [:]

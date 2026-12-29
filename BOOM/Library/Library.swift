@@ -3,13 +3,14 @@ import UniformTypeIdentifiers
 
 enum Panel: Identifiable {
     case onboarding, settings, groups, history(String?), book(UUID), edit(UUID), importing(ImportBatch), cloudImport(UUID?)
-    case localTransfer
+    case localTransfer, privateSelection
     var id: String {
         switch self {
         case .onboarding: "onboarding"
         case .settings: "settings"
         case .cloudImport: "cloudImport"
         case .localTransfer: "localTransfer"
+        case .privateSelection: "privateSelection"
         case .groups: "groups"
         case .history(let key): "history" + (key ?? "")
         case .book(let id): "book" + id.uuidString
@@ -37,6 +38,15 @@ final class Library {
     #endif
     private(set) var shelf = Shelf()
     private(set) var shelfSync: ShelfSync?
+    var privateScreen = false
+    var privateWorking = false
+    @ObservationIgnored var cancelPrivateWork: (() -> Void)?
+    var privateLockRevision = 0
+    var privateLibrary: Library?
+    let privateSession: PrivateSession?
+    let pageCache: PageCache
+    var isPrivate: Bool { privateSession != nil }
+
     var tab: SectionTab {
         didSet { UserDefaults.standard.set(tab.rawValue, forKey: "section") }
     }
@@ -76,8 +86,11 @@ final class Library {
     private var newSession = true
     private var opened = false
     private var loadFailed = false
+    @ObservationIgnored private var shelfBeforeReadingProgress: Shelf?
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "BOOM", directoryHint: .isDirectory)) {
+        privateSession = nil
+        pageCache = .shared
         directory = root
         index = root.appending(path: "Library.json")
         tab = Preferences.initialTab
@@ -93,6 +106,16 @@ final class Library {
             loadFailed = true
             message = "书库读取失败，已暂停写入。\n\(error.localizedDescription)"
         }
+    }
+
+    init(session: PrivateSession, directory: URL) throws {
+        privateSession = session
+        pageCache = PageCache(session: session)
+        self.directory = directory
+        index = directory.appending(path: "index.sealed")
+        tab = .books
+        shelf = try session.load()
+        try session.removeUnreferenced(in: shelf)
     }
 
     private struct SavedSync: Codable { let sync: ShelfSync? }
@@ -111,16 +134,20 @@ final class Library {
         var updated = shelf
         change(&updated)
         var sync = shelfSync
-        sync?.record(previous: shelf, current: updated)
+        if shelfBeforeReadingProgress == nil { sync?.record(previous: shelf, current: updated) }
         return persist(updated, sync: sync)
     }
 
     @discardableResult func persist(_ updated: Shelf, sync: ShelfSync?) -> Bool {
         guard !loadFailed else { message = "请检查书库文件 \(index.path)"; return false }
+        var sync = sync
+        if let previous = shelfBeforeReadingProgress { sync?.record(previous: previous, current: updated) }
         do {
-            try JSONEncoder().encode(SavedShelf(shelf: updated, sync: sync)).write(to: index, options: .atomic)
+            if let privateSession { try privateSession.save(updated) }
+            else { try JSONEncoder().encode(SavedShelf(shelf: updated, sync: sync)).write(to: index, options: .atomic) }
             shelf = updated
             shelfSync = sync
+            shelfBeforeReadingProgress = nil
             return true
         } catch {
             message = "无法保存书库。\(error.localizedDescription)"
@@ -151,6 +178,10 @@ final class Library {
     }
 
     func cover(_ id: UUID) -> URL { directory.appending(path: id.uuidString + ".jpg") }
+
+    func aiPreloadDirectory(for id: UUID) -> URL {
+        directory.appending(path: "AI Preloads").appending(path: id.uuidString)
+    }
 
     func refreshBookMetadata() {
         let books = shelf.books.filter { !$0.volumes.isEmpty }
@@ -231,6 +262,7 @@ final class Library {
 
     func prepareLibrary() {
         guard !busy, !loadFailed else { return }
+        do { try finishPrivateCleanup() } catch { message = error.localizedDescription; return }
         #if DEBUG
         guard ProcessInfo.processInfo.environment["BOOM_TEST_LIBRARY"] == nil else { return }
         #endif
@@ -271,8 +303,9 @@ final class Library {
         #endif
         let existing = Set(shelf.books.flatMap { $0.volumes }.map { $0.url })
         busy = true
+        let excluded = shelf.privateSourceIDs ?? []
         let worker = Task.detached(priority: .utility) {
-            ImportBatch.scan([folder], existing: existing)
+            ImportBatch.scan([folder], existing: existing, excluded: excluded)
         }
         importTask = Task {
             let batch = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
@@ -283,7 +316,7 @@ final class Library {
     }
 
     func scan(_ urls: [URL], addingTo: UUID? = nil, fromFinder: Bool = false, receivedLocally: Bool = false) {
-        guard !urls.isEmpty, !busy else { return }
+        guard !urls.isEmpty, !busy, !privateScreen else { return }
         let all = shelf.books.flatMap(\.volumes)
         if fromFinder, urls.count == 1, let existing = all.first(where: { $0.url == urls[0].standardizedFileURL.resolvingSymlinksInPath() }) {
             open(existing)
@@ -458,11 +491,15 @@ final class Library {
     }
 
     func tick(pause: Bool = false, finished: Bool = false) {
+        defer {
+            if shelfBeforeReadingProgress != nil { persist(shelf, sync: shelfSync) }
+        }
         guard let reading, opened, shelf.locate(reading) != nil else { return }
         let now = Date()
         let until = min(now, lastInput.addingTimeInterval(Preferences.idleInterval))
         if let start = timerStart, until >= start {
-            save { $0.log(reading, from: start, to: until, newSession: newSession, finished: finished) }
+            trackReadingProgress()
+            shelf.log(reading, from: start, to: until, newSession: newSession, finished: finished)
             newSession = false
             timerStart = until
         }
@@ -475,13 +512,18 @@ final class Library {
     func land(_ page: Int) {
         guard let reading, let location = shelf.locate(reading) else { return }
         input()
-        save { data in
-            var volume = data.books[location.book].volumes[location.volume]
-            volume.page = min(max(0, page), volume.count - 1)
-            volume.lastRead = Date()
-            volume.completed = false
-            data.books[location.book].volumes[location.volume] = volume
-        }
+        var volume = shelf.books[location.book].volumes[location.volume]
+        let destination = min(max(0, page), volume.count - 1)
+        guard destination != volume.page || volume.completed else { return }
+        trackReadingProgress()
+        volume.page = destination
+        volume.lastRead = Date()
+        volume.completed = false
+        shelf.books[location.book].volumes[location.volume] = volume
+    }
+
+    private func trackReadingProgress() {
+        if shelfBeforeReadingProgress == nil { shelfBeforeReadingProgress = shelf }
     }
 
     func finish() {
@@ -500,6 +542,14 @@ final class Library {
         transitionPages = [:]
         reading = nil
         if wasReading, shelfSync?.pending != nil { requestSync() }
+    }
+
+    func endPrivateSession() {
+        closeReader()
+        privateSession?.revoke()
+        shelf = Shelf()
+        shelfBeforeReadingProgress = nil
+        message = nil
     }
 
     func recordSearch() {

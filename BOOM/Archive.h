@@ -9,6 +9,7 @@ int archive_read_support_format_zip(struct archive *);
 int archive_read_support_format_7zip(struct archive *);
 int archive_read_support_format_rar(struct archive *);
 int archive_read_support_format_rar5(struct archive *);
+int archive_read_open_memory(struct archive *, const void *, size_t);
 int archive_read_open_filename(struct archive *, const char *, size_t);
 int archive_read_next_header(struct archive *, struct archive_entry **);
 const char *archive_entry_pathname_utf8(struct archive_entry *);

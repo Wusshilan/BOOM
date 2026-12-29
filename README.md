@@ -2,7 +2,7 @@
 <h1 align="center">BOOM!</h1>
 <p align="center"><strong>为 macOS 打造的本地漫画阅读器</strong><br />扫码传书、按卷整理、像翻纸书一样读。</p>
 <p align="center">
-  <a href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.3/BOOM-0.2.3-macOS-arm64.dmg"><img alt="下载 BOOM! 0.2.3" src="https://img.shields.io/badge/Download-v0.2.3-163EC7?style=for-the-badge&amp;logo=apple&amp;logoColor=white" /></a>
+  <a href="https://github.com/Wusshilan/BOOM/releases/download/v0.2.4/BOOM-0.2.4-macOS-arm64.dmg"><img alt="下载 BOOM! 0.2.4" src="https://img.shields.io/badge/Download-v0.2.4-163EC7?style=for-the-badge&amp;logo=apple&amp;logoColor=white" /></a>
   <a href="https://boom.fontsopen.com/"><img alt="官方网站" src="https://img.shields.io/badge/Website-BOOM!-232B3A?style=for-the-badge" /></a>
 </p>
 <p align="center">macOS 26+ · Apple 芯片 · CBZ / CBR / PDF / 漫画 EPUB / 图片文件夹</p>
@@ -36,11 +36,11 @@
 
 ## 安装
 
-1. 下载 [BOOM! 0.2.3 macOS 安装包](https://github.com/Wusshilan/BOOM/releases/download/v0.2.3/BOOM-0.2.3-macOS-arm64.dmg)。
+1. 下载 [BOOM! 0.2.4 macOS 安装包](https://github.com/Wusshilan/BOOM/releases/download/v0.2.4/BOOM-0.2.4-macOS-arm64.dmg)。
 2. 打开 DMG，将 BOOM! 拖到「应用程序」。
 3. 打开 BOOM!，探索海报墙后设置默认读法。导入本地漫画，或稍后再添加。
 
-安装包采用临时签名，未经 Apple 公证。首次打开时 macOS 可能提示验证开发者。安装包校验值见 [v0.2.3 发布说明](https://github.com/Wusshilan/BOOM/releases/tag/v0.2.3)。
+安装包采用临时签名，未经 Apple 公证。首次打开时 macOS 可能提示验证开发者。安装包校验值见 [v0.2.4 发布说明](https://github.com/Wusshilan/BOOM/releases/tag/v0.2.4)。
 
 ## 从源码运行
 

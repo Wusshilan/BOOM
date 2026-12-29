@@ -293,7 +293,7 @@ final class ReaderAIState {
 
     private func render(_ request: PageAIRequest, volume: Volume, page: Int, input: CGImage? = nil) async throws -> CGImage {
         if let input { return try await PageAIEngine.shared.run(request, image: input) }
-        let limit = request.operation == .colorize && request.provider == .local ? 3000 : 1600
+        let limit = PageAIEngine.inputPixels(for: request)
         let source = try await PageCache.shared.image(volume, page: page, pixels: limit)
         return try await PageAIEngine.shared.run(request, image: source)
     }
@@ -305,10 +305,15 @@ struct ReaderAIPanel: View {
     @Bindable var state: ReaderAIState
     let canProcess: Bool
     let hasPreview: Bool
+    let bookID: UUID
+    let startPreload: (BookAIPlan.Mode) -> Void
+    let clearPreload: () throws -> Void
     let process: (PageAIOperation) -> Void
     let setEnabled: (PageAIOperation, Bool) -> Void
     let selectProvider: (PageAIOperation, PageAIProvider) -> Void
     let selectEnhancer: (PageAIEnhancer) -> Void
+    private let preload = BookAIPreload.shared
+    @State private var preloadMode = BookAIPlan.Mode.enhance
     @State private var settings: PageAIOperation?
     @State private var address = ""
     @State private var key = ""
@@ -317,6 +322,8 @@ struct ReaderAIPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                preloadControls
+                Divider()
                 Toggle("画质增强", isOn: enabled(.enhance)).toggleStyle(.switch).miFont(13, .medium)
                 Picker("处理方式", selection: Binding(get: { state.enhanceProvider }, set: { selectProvider(.enhance, $0) })) {
                     ForEach(PageAIProvider.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -360,8 +367,13 @@ struct ReaderAIPanel: View {
                     Button(state.showOriginal ? "显示 AI 结果" : "查看原图") { state.showOriginal.toggle() }
                         .disabled(!hasPreview)
                     Spacer()
-                    Button("清除结果缓存") { Task { await state.clearCache() } }
-                        .disabled(state.working != nil || state.automaticWork != nil)
+                    Button("清除结果缓存") {
+                        Task {
+                            do { try clearPreload(); await state.clearCache() }
+                            catch { state.message = error.localizedDescription }
+                        }
+                    }
+                    .disabled(state.working != nil || state.automaticWork != nil || preload.running)
                 }
             }
             .animatePreferenceReveal(state.enhanceProvider)
@@ -375,13 +387,46 @@ struct ReaderAIPanel: View {
         .onChange(of: state.colorProvider) { settings = nil }
     }
 
+    private var preloadControls: some View {
+        let current = preload.progress.flatMap { $0.book == bookID ? $0 : nil }
+        let running = preload.isRunning(for: bookID)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("全本预加载").miFont(13, .semibold)
+            ReaderSegments(label: "全本预加载", selection: $preloadMode,
+                           options: BookAIPlan.Mode.allCases.map { ($0, $0.rawValue) })
+                .disabled(running)
+            if let current {
+                ProgressView(value: Double(current.completed), total: Double(current.total))
+                    .accessibilityLabel("全本预加载进度")
+                HStack {
+                    Text("已完成 \(current.completed) / \(current.total) 页").monospacedDigit()
+                    Spacer()
+                    if running { Button("停止预加载") { preload.stop() } }
+                }.miFont(12)
+                if let error = current.error {
+                    Text(error).miFont(12).foregroundStyle(.secondary)
+                } else if current.stopped {
+                    Text("预加载已停止，已完成的页面已保留。").miFont(12).foregroundStyle(.secondary)
+                }
+            }
+            if !running {
+                Button("开始预加载") { startPreload(preloadMode) }
+                    .buttonStyle(.glassCapsuleProminent)
+                    .disabled(preload.running || state.working != nil)
+                if preload.running {
+                    Text("正在预加载另一本漫画。").miFont(12).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     private func enabled(_ operation: PageAIOperation) -> Binding<Bool> {
         Binding(get: { state.isEnabled(operation) }, set: { setEnabled(operation, $0) })
     }
 
     private func remoteButtons(_ operation: PageAIOperation, title: String) -> some View {
         HStack {
-            Button(title) { process(operation) }.disabled(!state.isEnabled(operation) || !canProcess || state.working != nil)
+            Button(title) { process(operation) }.disabled(!state.isEnabled(operation) || !canProcess || state.working != nil || preload.isRunning(for: bookID))
             Button(settings == operation ? "收起 API 设置" : "配置 API") {
                 if settings == operation { settings = nil; return }
                 let request = state.request(operation)
