@@ -39,6 +39,23 @@ struct ReadingAnalyticsTests {
         let shelf = Shelf(books: [work, otherWork], readings: [b, future, yesterday, c, d, previousLate, a, idle, previousEarly])
         let analytics = ReadingAnalytics(shelf: shelf, at: date(3, 13), calendar: calendar)
 
+        let cutoff = record(first, date(2, 13), 20)
+        let beforeCutoff = record(first, date(2, 12), 100)
+        let overlapping = record(first, sameDay.addingTimeInterval(60), 60)
+        let futureForWork = record(first, date(3, 14), 200)
+        let activity = ReadingAnalytics.WorkActivity(book: work,
+            readings: shelf.readings + [cutoff, beforeCutoff, overlapping, futureForWork],
+            at: date(3, 13), calendar: calendar)
+        precondition(activity.dailySeconds[a.day] == 180 && activity.dailySeconds[futureForWork.day] == nil)
+        precondition(activity.dailySeconds.count == 7 && activity.seconds == 540)
+        precondition(activity.last30DaysSeconds == 360 && activity.averageOnReadingDays == 540.0 / 7)
+        precondition(activity.recentDays.first == yesterday.day)
+        let volumes = activity.volumes(on: a.day)
+        precondition(Set(volumes.map(\.id)) == [first.id, second.id] && volumes.map(\.seconds) == [120, 120])
+        let emptyActivity = ReadingAnalytics.WorkActivity(book: work, readings: [c, futureForWork],
+            at: date(3, 13), calendar: calendar)
+        precondition(emptyActivity.recentDays.isEmpty && emptyActivity.averageOnReadingDays == 0)
+
         let month = analytics.summary(for: .month)
         precondition(month.seconds == 300 && month.activeDays == 3 && month.finished == 2)
         precondition(month.previousSeconds == 80 && month.averageOnReadingDays == 100)

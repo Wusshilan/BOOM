@@ -20,7 +20,8 @@ struct PanelBody: View {
                 let isBook = if case .book = panel { true } else { false }
                 let settings = if case .settings = panel { true } else { false }
                 content
-                    .padding(settings ? 0 : 24)
+                    .padding([.top, .horizontal], settings ? 0 : 24)
+                    .padding(.bottom, settings ? 0 : isBook ? 16 : 24)
                     .frame(width: min(geo.size.width - 30, settings ? 714 : isBook ? 820 : 660),
                            height: min(geo.size.height - 38, settings ? 514 : isBook ? 650 : 550))
                     .boomGlassEffect(in: RoundedRectangle(cornerRadius: 26))

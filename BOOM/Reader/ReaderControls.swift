@@ -203,7 +203,12 @@ struct ReaderOptions: View {
                 .preferenceReveal()
             }
             BackgroundPicker(background: $background)
-            Toggle("显示页码", isOn: $showPageNumbers).toggleStyle(.switch).controlSize(.small)
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("显示页码", isOn: $showPageNumbers).toggleStyle(.switch).controlSize(.small)
+                if showPageNumbers {
+                    ReaderPageNumberControls()
+                }
+            }
             HStack(spacing: 10) {
                 Text("亮度").miFont(13, .medium).fixedSize()
                 Slider(value: $brightness, in: ReaderBrightness.range)

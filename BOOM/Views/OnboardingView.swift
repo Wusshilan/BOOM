@@ -36,14 +36,16 @@ struct OnboardingView: View {
             let width = min(1160, geo.size.width - 2 * margin)
             VStack(spacing: 16) {
                 header
-                HStack(spacing: width * 0.04) {
-                    introduction
-                        .frame(width: width * 0.30, alignment: .leading)
-                    detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    HStack(spacing: width * 0.04) {
+                        introduction
+                            .frame(width: width * 0.30, alignment: .leading)
+                        detail
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .id(page)
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 15)))
                 }
-                .id(page)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 15)))
                 navigation
             }
             .frame(width: width)

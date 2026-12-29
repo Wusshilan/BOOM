@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct BookDetails: View {
+    private static let catalogEdgeDepth: CGFloat = 32
+
     private enum Section: String, CaseIterable {
-        case catalog = "目录", statistics = "阅读统计"
+        case catalog = "目录", annotations = "书签／想法", statistics = "阅读统计"
     }
 
     @Environment(Library.self) private var store
@@ -15,6 +17,9 @@ struct BookDetails: View {
     @State private var selection = Set<UUID>()
     @State private var confirmRemove = false
     @State private var showDetails = false
+    @State private var selectedReadingDay: String?
+    @State private var expandedReadingDay: String?
+    @State private var readingDayLimit = 7
     let book: Book
 
     private var entries: [VolumeEntry] {
@@ -39,9 +44,16 @@ struct BookDetails: View {
                 }
                 switch section {
                 case .catalog:
-                    catalog(compactGrid: geo.size.height < 510)
-                        .id(descending)
-                    footer
+                    VStack(alignment: .leading, spacing: compact ? 2 : 4) {
+                        catalog(compactGrid: geo.size.height < 510)
+                            .contentMargins(.vertical, Self.catalogEdgeDepth, for: .scrollContent)
+                            .frame(maxHeight: .infinity)
+                            .mask { catalogFade }
+                            .id(descending)
+                        footer
+                    }
+                case .annotations:
+                    annotations
                 case .statistics:
                     statistics
                 }
@@ -64,16 +76,14 @@ struct BookDetails: View {
         return "\(book.volumes.count) \(book.unit) · \(pages) 页 · 已读 \(finished) \(book.unit) · \(formats)"
     }
 
-    private var readingDays: [String: TimeInterval] {
-        let ids = Set(book.volumes.map(\.id))
-        let readings = store.shelf.readings.filter { ids.contains($0.volume) && $0.seconds > 0 }
-        return Dictionary(grouping: readings, by: \.day).mapValues(ReadingAnalytics.activeSeconds)
+    private var readingActivity: ReadingAnalytics.WorkActivity {
+        ReadingAnalytics.WorkActivity(book: book, readings: store.shelf.readings)
     }
 
     private var bookmarkCount: Int { book.volumes.reduce(0) { $0 + $1.marks.count } }
 
     private var activity: String {
-        "累计阅读 \(Reading.duration(readingDays.values.reduce(0, +))) · \(bookmarkCount) 个书签"
+        "累计阅读 \(Reading.duration(readingActivity.seconds)) · \(bookmarkCount) 个书签"
     }
 
     private var dateLabel: String {
@@ -190,15 +200,67 @@ struct BookDetails: View {
         }
     }
 
+    private var annotations: some View {
+        let thoughts = store.shelf.pageThoughts ?? [:]
+        let annotatedVolumes = book.volumes.compactMap { volume -> (volume: Volume, pages: [Int])? in
+            let notes = thoughts[volume.id] ?? [:]
+            let pages = volume.marks.union(notes.keys).filter { (0..<volume.count).contains($0) }.sorted()
+            return pages.isEmpty ? nil : (volume, pages)
+        }
+
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(annotatedVolumes, id: \.volume.id) { entry in
+                    Text(book.label(entry.volume)).miFont(13, .semibold)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(entry.pages, id: \.self) { page in
+                        Button { store.open(entry.volume, at: page) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: entry.volume.marks.contains(page) ? "bookmark.fill" : "square.and.pencil")
+                                    .foregroundStyle(Color.boom)
+                                    .frame(width: 18)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("第 \(page + 1) 页").miFont(13, .medium)
+                                    if let note = thoughts[entry.volume.id]?[page] {
+                                        Text(verbatim: note).miFont(12).foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .padding(10)
+                            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 10))
+                            .contentShape(.rect(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .overlay {
+            if annotatedVolumes.isEmpty {
+                Text("这部作品还没有书签或想法").miFont(13).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var statistics: some View {
-        let days = readingDays
+        let activity = readingActivity
         let completed = book.volumes.filter(\.completed).count
         let last = book.last
         return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    statistic("累计阅读", Reading.duration(days.values.reduce(0, +)))
-                    statistic("阅读天数", "\(days.count) 天")
+            LazyVStack(alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 115 * typeScale), spacing: 12, alignment: .topLeading)],
+                          alignment: .leading, spacing: 12) {
+                    statistic("累计阅读", Reading.duration(activity.seconds))
+                    statistic("近 30 天阅读", Reading.duration(activity.last30DaysSeconds))
+                    statistic("阅读天数", "\(activity.dailySeconds.count) 天")
+                    statistic("每个阅读日平均", Reading.duration(activity.averageOnReadingDays))
                     statistic("书签", "\(bookmarkCount) 个")
                 }
                 Divider()
@@ -213,16 +275,83 @@ struct BookDetails: View {
                     if let last, let date = last.lastRead {
                         detail("最近阅读", date.formatted(date: .abbreviated, time: .shortened))
                         detail("上次读到", "\(book.label(last)) · 第 \(last.page + 1) / \(last.count) 页")
-                    } else if days.isEmpty {
-                        Text("这部漫画还没有阅读记录").miFont(12).foregroundStyle(.secondary)
                     }
                 }
+                Divider()
+                readingCalendar(activity)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func readingCalendar(_ activity: ReadingAnalytics.WorkActivity) -> some View {
+        let days = selectedReadingDay.map { [$0] } ?? Array(activity.recentDays.prefix(readingDayLimit))
+        let volumes = Dictionary(book.volumes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        return VStack(alignment: .leading, spacing: 12) {
+            DashboardHeading("阅读日历")
+            HStack(spacing: 12) {
+                Text("近 12 周").miFont(11).foregroundStyle(.secondary)
+                HStack(spacing: 3) {
+                    ForEach([0.0, 450, 1350, 2700], id: \.self) { seconds in
+                        RoundedRectangle(cornerRadius: 2).fill(Heatmap.shade(seconds)).frame(width: 8, height: 8)
+                    }
+                }
+                .accessibilityHidden(true)
+                .help("颜色越深，阅读时长越长")
+            }
+            Heatmap(totals: activity.dailySeconds, weeks: 12, selected: selectedReadingDay) { day in
+                selectedReadingDay = selectedReadingDay == day ? nil : day
+            }
+            HStack {
+                DashboardHeading("阅读记录")
+                Spacer()
+                if selectedReadingDay != nil {
+                    Button("清除筛选") { selectedReadingDay = nil }.buttonStyle(.link).miFont(11)
+                }
+            }
+            if days.isEmpty {
+                Text("这部漫画还没有阅读记录").miFont(12).foregroundStyle(.secondary)
+            }
+            ForEach(days, id: \.self) { day in
+                if let seconds = activity.dailySeconds[day] {
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { selectedReadingDay == day || expandedReadingDay == day },
+                        set: { expanded in
+                            if !expanded, selectedReadingDay == day { selectedReadingDay = nil }
+                            expandedReadingDay = expanded ? day : nil
+                        }
+                    )) {
+                        ForEach(activity.volumes(on: day)) { entry in
+                            if let volume = volumes[entry.volume] {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(book.label(volume)).lineLimit(2)
+                                    Spacer(minLength: 8)
+                                    Text(Reading.duration(entry.seconds)).monospacedDigit()
+                                }
+                                .miFont(12).foregroundStyle(.secondary)
+                                .padding(.vertical, 2)
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(day).miFont(12, .semibold)
+                            Spacer(minLength: 8)
+                            Text(Reading.duration(seconds)).miFont(12, .medium)
+                        }.monospacedDigit()
+                    }
+                } else {
+                    Text(day).miFont(12, .semibold).monospacedDigit()
+                    Text("所选范围内没有阅读记录").miFont(12).foregroundStyle(.secondary)
+                }
+            }
+            if selectedReadingDay == nil && activity.recentDays.count > readingDayLimit {
+                Button("显示更多记录") { readingDayLimit += 14 }.buttonStyle(.link).miFont(11)
+            }
+        }
     }
 
     private func statistic(_ title: String, _ value: String) -> some View {
@@ -260,6 +389,20 @@ struct BookDetails: View {
                     store.edit(edited)
                 }
             }.listStyle(.plain).scrollContentBackground(.hidden)
+        }
+    }
+
+    private var catalogFade: some View {
+        GeometryReader { geometry in
+            let edge = min(0.5, Self.catalogEdgeDepth / max(1, geometry.size.height))
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black.opacity(0.5), location: edge / 2),
+                .init(color: .black, location: edge),
+                .init(color: .black, location: 1 - edge),
+                .init(color: .black.opacity(0.5), location: 1 - edge / 2),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
         }
     }
 
@@ -387,6 +530,7 @@ private struct VolumeCell: View {
                             Text(volume.readingState).miFont(11).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.secondary)
                         }
                         .padding(.trailing, selecting ? 0 : 24)
+                        .layoutPriority(1)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -402,6 +546,7 @@ private struct VolumeCell: View {
                                 Text(volume.url.lastPathComponent).miFont(11).foregroundStyle(.secondary)
                                     .lineLimit(1).truncationMode(.middle)
                             }
+                            .layoutPriority(1)
                             Spacer(minLength: 4)
                             Text(volume.readingState).miFont(12).foregroundStyle(.secondary).fixedSize()
                         }.contentShape(Rectangle())

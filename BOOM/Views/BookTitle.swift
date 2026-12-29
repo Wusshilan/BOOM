@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BookTitle: View {
     @Environment(\.typeScale) private var typeScale
+    @AppStorage(Preferences.showComicImprintsKey) private var showComicImprints = true
     private static let brandScale: CGFloat = 2.0 / 3.0
 
     let info: BookInfo
@@ -10,8 +11,8 @@ struct BookTitle: View {
     var weight: Font.Weight = .regular
 
     var body: some View {
-        let source = info.publicationDisplayName ?? ""
-        let brand = ComicBrand.find(for: info)
+        let source = showComicImprints ? info.publicationDisplayName ?? "" : ""
+        let brand = showComicImprints ? ComicBrand.find(for: info) : nil
         Group {
             if brand != nil || !source.isEmpty {
                 let field = brand?.isPublisher == true ? "品牌" : "首发刊物／平台"

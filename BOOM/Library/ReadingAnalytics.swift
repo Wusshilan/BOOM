@@ -15,6 +15,47 @@ enum ReadingPeriod: String, CaseIterable {
 }
 
 struct ReadingAnalytics {
+    struct WorkActivity {
+        struct VolumeTime: Identifiable {
+            let volume: UUID
+            let seconds: TimeInterval
+            var id: UUID { volume }
+        }
+
+        let dailySeconds: [String: TimeInterval]
+        let recentDays: [String]
+        let seconds: TimeInterval
+        let last30DaysSeconds: TimeInterval
+        private let byDay: [String: [Reading]]
+
+        init(book: Book, readings: [Reading], at date: Date = .now, calendar: Calendar = .current) {
+            let volumes = Set(book.volumes.map(\.id))
+            let today = Reading.key(date, calendar: calendar)
+            let first = calendar.date(byAdding: .day, value: -29, to: date) ?? date
+            let firstDay = Reading.key(first, calendar: calendar)
+            let byDay = Dictionary(grouping: readings.filter {
+                $0.seconds > 0 && $0.day <= today && volumes.contains($0.volume)
+            }, by: \.day)
+            let totals = byDay.mapValues(ReadingAnalytics.activeSeconds)
+            self.byDay = byDay
+            dailySeconds = totals
+            recentDays = totals.keys.sorted(by: >)
+            seconds = totals.values.reduce(0, +)
+            last30DaysSeconds = totals.reduce(0) { $0 + ($1.key >= firstDay ? $1.value : 0) }
+        }
+
+        var averageOnReadingDays: TimeInterval { dailySeconds.isEmpty ? 0 : seconds / Double(dailySeconds.count) }
+
+        func volumes(on day: String) -> [VolumeTime] {
+            let grouped = Dictionary(grouping: byDay[day] ?? [], by: \.volume)
+            return grouped.map {
+                VolumeTime(volume: $0.key, seconds: ReadingAnalytics.activeSeconds($0.value))
+            }.sorted { first, second in
+                first.seconds == second.seconds ? first.id.uuidString < second.id.uuidString : first.seconds > second.seconds
+            }
+        }
+    }
+
     struct Bucket: Identifiable {
         let id: String
         let date: Date

@@ -306,7 +306,8 @@ struct TabRail: View {
     var body: some View {
         let selected = tabs.firstIndex(of: store.tab) ?? 0
         let target = finger.map(index) ?? selected
-        let offset = finger.map { min(stride, max(-stride, $0 - 88.5)) } ?? CGFloat(selected - 1) * stride
+        let offset = (!reduceMotion ? finger : nil).map { min(stride, max(-stride, $0 - 88.5)) }
+            ?? CGFloat(selected - 1) * stride
         let lifted = finger != nil && !reduceMotion
         let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.39, bounce: 0.31)
 
@@ -328,10 +329,9 @@ struct TabRail: View {
                     Button { select(tab) } label: {
                         Glyph(icon + (active ? "Active" : ""))
                             .foregroundStyle(active ? Color.boom : .primary)
-                            .scaleEffect(reduceMotion ? 1 : (active && lifted ? 1.22 : hovered == tab ? 1.1 : 1))
-                            .animation(motion, value: target)
-                            .animation(motion, value: lifted)
-                            .animation(motion, value: hovered)
+                            .animation(motion) { content in
+                                content.scaleEffect(reduceMotion ? 1 : (active && lifted ? 1.22 : hovered == tab ? 1.1 : 1))
+                            }
                             .frame(width: 44, height: stride).contentShape(Rectangle())
                     }
                     .accessibilityLabel(tab.rawValue)

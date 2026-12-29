@@ -31,6 +31,28 @@ enum StartPage: String, CaseIterable {
     case last = "上次页面", home = "首页", books = "书库", search = "搜索"
 }
 
+enum ReadingStatisticsModule: String, CaseIterable {
+    case overview, habits, ranking, calendar, records
+
+    static let orderKey = "readingStatisticsOrder"
+
+    var title: String {
+        switch self {
+        case .overview: "阅读统计与分析"
+        case .habits: "阅读习惯"
+        case .ranking: "作品排行"
+        case .calendar: "阅读日历"
+        case .records: "阅读记录"
+        }
+    }
+
+    static func ordered(from storedOrder: String) -> [Self] {
+        var seen = Set<Self>()
+        let saved = storedOrder.split(separator: ",").compactMap { Self(rawValue: String($0)) }
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+}
+
 enum VolumeLayoutButtonStyle: String, CaseIterable {
     case icon = "图标", text = "文字", iconAndText = "图标＋文字"
 }
@@ -43,6 +65,7 @@ enum ReadingDirection: String, CaseIterable {
 enum Preferences {
     static let sortOptions = ["最近添加", "最近阅读", "书名", "手动"]
     static let idleMinutes = [1, 3, 5, 10, 15, 30]
+    static let showComicImprintsKey = "showComicImprints"
 
     static var initialTab: SectionTab {
         let defaults = UserDefaults.standard

@@ -26,11 +26,12 @@ private struct BookReorderDelegate: DropDelegate {
         guard let source = draggingBook, source != book.id,
               let sourceIndex = store.shelf.books.firstIndex(where: { $0.id == source }),
               let targetIndex = store.shelf.books.firstIndex(where: { $0.id == book.id }) else { return }
+        let destination = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
+        guard destination != sourceIndex else { return }
         _ = withAnimation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.14)) {
             store.save { shelf in
                 let moved = shelf.books.remove(at: sourceIndex)
-                let destination = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
-                shelf.books.insert(moved, at: min(destination, shelf.books.count))
+                shelf.books.insert(moved, at: destination)
             }
         }
     }
@@ -54,13 +55,13 @@ private struct GroupReorderDelegate: DropDelegate {
     func dropEntered(info: DropInfo) {
         guard let source = draggingGroup, let target = group, source != target,
               let sourceIndex = store.shelf.groups.firstIndex(of: source),
-              store.shelf.groups.contains(target) else { return }
+              let targetIndex = store.shelf.groups.firstIndex(of: target) else { return }
+        let destination = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
+        guard destination != sourceIndex else { return }
         _ = withAnimation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.14)) {
             store.save { shelf in
                 let moved = shelf.groups.remove(at: sourceIndex)
-                let targetIndex = shelf.groups.firstIndex(of: target) ?? shelf.groups.count
-                let destination = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
-                shelf.groups.insert(moved, at: min(destination, shelf.groups.count))
+                shelf.groups.insert(moved, at: destination)
             }
         }
     }
@@ -125,8 +126,9 @@ struct BrowserView: View {
                             .accessibilityHidden(store.tab != tab)
                     }
                 }
-                .offset(y: -CGFloat(selected) * viewport.size.height)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: store.tab)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.30)) { content in
+                    content.offset(y: -CGFloat(selected) * viewport.size.height)
+                }
                 .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
                 .clipped()
                 .overlay {
@@ -192,7 +194,6 @@ struct BrowserView: View {
                 .frame(maxWidth: .infinity, minHeight: contentSize.height, alignment: .topLeading)
                 .id(BrowserAnchor.top)
             }
-            .scrollIndicators(.never)
             .contentMargins(.top, BrowserScrollEdge.top, for: .scrollContent)
             .contentMargins(.bottom, BrowserScrollEdge.bottom, for: .scrollContent)
             .coordinateSpace(name: BrowserScrollEdge.viewport)
@@ -471,8 +472,14 @@ struct BrowserView: View {
                     Text("没有找到相关漫画").foregroundStyle(.secondary)
                 } else {
                     Button { store.choose() } label: {
-                        Label("导入漫画", systemImage: "plus").padding(.horizontal, 12)
-                    }.buttonStyle(.glassCapsuleProminent).controlSize(.large)
+                        Label("导入漫画", systemImage: "plus")
+                            .miFont(13, .medium)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 15)
+                            .frame(minHeight: 32)
+                            .background(Color.boom, in: Capsule())
+                            .contentShape(Capsule())
+                    }.buttonStyle(ReaderPressStyle())
                     Button("从云添加") { store.panel = .cloudImport(nil) }
                     Button("局域网传书") { store.panel = .localTransfer }
                     Text("或将文件、文件夹拖到这里").foregroundStyle(.secondary)

@@ -14,6 +14,7 @@ struct ReaderView: View {
     @AppStorage("pageFit") private var fit = PaperFit.fit
     @AppStorage("readerBrightness") private var brightness = 1.0
     @AppStorage("readerShowPageNumbers") private var showPageNumbers = false
+    private var pageNumbers = ReaderPageNumberPreferences()
     @AppStorage("interfaceScale") private var controlScale = ReaderScale.standard
     @AppStorage("readerAutoTurnSeconds") private var storedAutoTurnSeconds = 10
     @State private var autoTurnEnabled = false
@@ -55,10 +56,11 @@ struct ReaderView: View {
     @State private var pageSeek: PageSeek?
     @State private var jumpOrigin: Location?
     @State private var bookmarkNotice: Date?
+    @State private var bookmarkAdded = true
     @State private var bookmarkPull = BookmarkPullState()
     @State private var pendingThought: Location?
     @State private var thoughtPage: Location?
-    @State private var closingThought: Location?
+    @State private var closingThought: (location: Location, animation: UUID)?
     @State private var thoughtDraft = ""
     @State private var thoughtSaveFailed = false
     @State private var thoughtPullBack: CGFloat = 0
@@ -104,6 +106,7 @@ struct ReaderView: View {
         let background: PaperColor
         let blur: CoverBlurTone
         let numberScale: CGFloat?
+        let numberAppearance: ReaderPageNumberAppearance?
         let monochrome: Double?
         let texture: PaperTexture?
         let grain: Double
@@ -158,6 +161,16 @@ struct ReaderView: View {
     private var menuVisible: Bool { store.controlsVisible || readerPanel != nil }
     private var pageInputEnabled: Bool {
         !menuVisible && pageSeek == nil && thoughtPage == nil && !scrollHold && !finished && problem == nil
+    }
+    private var holdCanSeekProgress: Bool { gestures.holdToSeek && volume.count > 1 }
+    private var canBeginPageHold: Bool {
+        store.active && store.panel == nil && !menuVisible && thoughtPage == nil && problem == nil &&
+            !finished && !crossing && (gestures.holdToAdjustBrightness || holdCanSeekProgress)
+    }
+    private var showsHoldHint: Bool {
+        guard canBeginPageHold else { return false }
+        if let pageSeek { return pageSeek.source != .slider && pageSeek.axis == nil }
+        return scrollHold
     }
     private var zoomMotion: Animation? { reduceMotion ? nil : .smooth(duration: 0.28) }
     private var paperBackground: some View { style.backdrop(background.color) }
@@ -236,7 +249,7 @@ struct ReaderView: View {
                 }
                 Color.black.opacity(1 - ReaderBrightness.clamped(pageSeek?.brightnessPreview ?? brightness))
                     .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-                GlassPresentationLayer(isPresented: pageSeek?.brightnessPreview != nil) {
+                GlassPresentationLayer(isPresented: showsHoldHint || pageSeek?.brightnessPreview != nil) {
                     if let preview = pageSeek?.brightnessPreview {
                         Label(preview.formatted(.percent.precision(.fractionLength(0))),
                               systemImage: preview > 0.5 ? "sun.max.fill" : "sun.min.fill")
@@ -246,8 +259,21 @@ struct ReaderView: View {
                             .allowsHitTesting(false)
                             .accessibilityLabel("阅读亮度")
                             .accessibilityValue(preview.formatted(.percent.precision(.fractionLength(0))))
+                    } else if showsHoldHint {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if gestures.holdToAdjustBrightness {
+                                Label("上下拖动调节亮度", systemImage: "sun.max")
+                            }
+                            if holdCanSeekProgress {
+                                Label("左右拖动调整进度", systemImage: "arrow.left.and.right")
+                            }
+                        }
+                        .miFont(13, .medium)
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .boomGlassEffect(in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
+                .allowsHitTesting(false)
                 readerChrome(geo.size)
                     .allowsHitTesting(menuVisible && thoughtPage == nil)
                     .accessibilityHidden(thoughtPage != nil)
@@ -274,7 +300,8 @@ struct ReaderView: View {
                     store.transitionLabel = nil
                 }
                 GlassPresentationLayer(isPresented: bookmarkNotice != nil, anchor: .top, offset: -8) {
-                    Label("已添加书签", systemImage: "bookmark.fill")
+                    Label(bookmarkAdded ? "已添加书签" : "已移除书签",
+                          systemImage: bookmarkAdded ? "bookmark.fill" : "bookmark")
                         .miFont(13, .medium)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .boomGlassEffect(in: Capsule())
@@ -511,7 +538,8 @@ struct ReaderView: View {
 
     // The reading area is the sheet. Only the artwork inside it pans or zooms.
     private func visibleSheet(_ indices: [Int], imageSize: CGSize, window: CGSize,
-                              translation: CGSize = .zero, scale: CGFloat = 1, interactive: Bool = false) -> some View {
+                              translation: CGSize = .zero, scale: CGFloat = 1, interactive: Bool = false,
+                              numberAppearance: ReaderPageNumberAppearance?) -> some View {
         let origin = ReaderZoom(viewport: window, image: imageSize, rightToLeft: book.rightToLeft).origin
         return sheet(indices, size: imageSize, editorHeight: window.height * 0.5, interactive: interactive)
             .scaleEffect(scale)
@@ -525,25 +553,34 @@ struct ReaderView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if showPageNumbers {
-                    let ordered = book.rightToLeft ? Array(indices.reversed()) : indices
-                    HStack {
-                        if ordered.count == 2 { ReaderPageNumber(index: ordered[0]) }
-                        Spacer(minLength: 0)
-                        if let last = ordered.last { ReaderPageNumber(index: last) }
-                    }
-                }
+                if let numberAppearance { sheetPageNumbers(indices, appearance: numberAppearance) }
             }
             .clipped()
+    }
+
+    private var sheetNumberAppearance: ReaderPageNumberAppearance? {
+        showPageNumbers && pageNumbers.style != .glassCapsule ? pageNumbers.appearance : nil
+    }
+
+    private func sheetPageNumbers(_ indices: [Int], appearance: ReaderPageNumberAppearance) -> some View {
+        let ordered = book.rightToLeft ? Array(indices.reversed()) : indices
+        return HStack {
+            if ordered.count == 2 { ReaderPageNumber(index: ordered[0], appearance: appearance) }
+            Spacer(minLength: 0)
+            if let last = ordered.last { ReaderPageNumber(index: last, appearance: appearance) }
+        }
+        .allowsHitTesting(false)
     }
 
     private func sheetKey(_ indices: [Int], in size: CGSize) -> SheetKey {
         let sources = indices.compactMap { index in
             aiImages[AIPageLocation(volume: volume.id, page: index)] ?? visibleImages[index]
         }
+        let numberAppearance = sheetNumberAppearance
         return SheetKey(volume: volume.id, pages: indices, images: sources.map(ObjectIdentifier.init),
                         size: size, scale: displayScale, fit: fit, rightToLeft: book.rightToLeft,
-                        background: background, blur: coverBlur, numberScale: showPageNumbers ? typeScale : nil,
+                        background: background, blur: coverBlur, numberScale: numberAppearance == nil ? nil : typeScale,
+                        numberAppearance: numberAppearance,
                         monochrome: monochrome.adjustment, texture: style.enabled ? style.texture : nil,
                         grain: style.grain, warmth: style.warmth, spine: style.spine, bend: style.bend)
     }
@@ -563,8 +600,9 @@ struct ReaderView: View {
         for key in sheets where turnImages[key] == nil {
             await Task.yield()
             guard !Task.isCancelled, turn == nil, !crossing else { return }
-            let artwork = visibleSheet(key.pages, imageSize: bounds(for: key.size, indices: key.pages), window: key.size)
-                .environment(\.typeScale, typeScale)
+            let artwork = visibleSheet(key.pages, imageSize: bounds(for: key.size, indices: key.pages), window: key.size,
+                                       numberAppearance: key.numberAppearance)
+                .environment(\.typeScale, key.numberScale ?? typeScale)
                 .environment(\.displayScale, key.scale)
             let renderer = ImageRenderer(content: artwork)
             renderer.isOpaque = true
@@ -578,7 +616,8 @@ struct ReaderView: View {
         if translation == .zero, let image = turnImages[sheetKey(indices, in: size)] {
             Image(decorative: image, scale: 1).resizable().frame(width: size.width, height: size.height)
         } else {
-            visibleSheet(indices, imageSize: bounds(for: size, indices: indices), window: size, translation: translation)
+            visibleSheet(indices, imageSize: bounds(for: size, indices: indices), window: size, translation: translation,
+                         numberAppearance: sheetNumberAppearance)
         }
     }
 
@@ -605,8 +644,13 @@ struct ReaderView: View {
                     }
                 } else {
                     visibleSheet(pages, imageSize: frame, window: size, translation: pan,
-                                 scale: zoom, interactive: turn == nil)
+                                 scale: zoom, interactive: turn == nil, numberAppearance: sheetNumberAppearance)
                         .animation(zoomMotion, value: fit)
+                }
+                // Glass needs to sample the live page outside the cached sheets and curl shader.
+                if showPageNumbers && pageNumbers.style == .glassCapsule {
+                    sheetPageNumbers(pages, appearance: pageNumbers.appearance)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             } else { ProgressView() }
             PageInput(
@@ -924,8 +968,7 @@ struct ReaderView: View {
     @discardableResult
     private func beginSeek(_ source: PageSeek.Source, origin: CGPoint = .zero) -> Bool {
         guard pageSeek == nil, store.active, readerPanel == nil, problem == nil, !finished, !crossing,
-              source == .slider ? volume.count > 1 : (!store.controlsVisible &&
-                  (gestures.holdToAdjustBrightness || (gestures.holdToSeek && volume.count > 1))) else { return false }
+              source == .slider ? volume.count > 1 : canBeginPageHold else { return false }
         cancelTurn()
         pageSeek = PageSeek(source: source, volume: volume.id, start: start, origin: origin, target: start,
                             initialBrightness: ReaderBrightness.clamped(brightness))
@@ -938,7 +981,7 @@ struct ReaderView: View {
         let dy = point.y - seek.origin.y
         if seek.axis == nil {
             switch ReaderHoldDragAxis.resolve(x: point.x - seek.origin.x, y: dy) {
-            case .progress where gestures.holdToSeek && volume.count > 1: seek.axis = .progress
+            case .progress where holdCanSeekProgress: seek.axis = .progress
             case .brightness where gestures.holdToAdjustBrightness: seek.axis = .brightness
             default: return
             }
@@ -1267,7 +1310,6 @@ extension ReaderView {
     }
 
     private func toolbar(_ size: CGSize) -> some View {
-        let marked = volume.marks.contains(start)
         let expanded = readerPanel?.isSettings == true
         let volumesOpen = readerPanel == .volumes
         return HStack(spacing: 3) {
@@ -1322,9 +1364,6 @@ extension ReaderView {
                     .disabled(magnification >= maximumZoom)
             }.fixedSize()
             Divider().frame(height: 20).padding(.horizontal, 5)
-            ReaderButton(icon: marked ? "bookmark.fill" : "bookmark", title: marked ? "移除书签" : "添加书签", selected: marked) {
-                store.setBookmark(!marked, volume: volume.id, page: start)
-            }
             ReaderButton(icon: "sparkles", title: "AI 增强", selected: readerPanel == .ai, motion: .sparkle) {
                 show(readerPanel == .ai ? nil : .ai)
             }
@@ -1474,7 +1513,9 @@ extension ReaderView {
                         .frame(width: size.width * displayedScrollZoom)
                         .modifier(thoughtMotion(at: location, height: size.height * 0.5, enabled: true))
                         .overlay(alignment: .bottomTrailing) {
-                            if showPageNumbers && visibleLocations.contains(location) { ReaderPageNumber(index: index) }
+                            if showPageNumbers && visibleLocations.contains(location) {
+                                ReaderPageNumber(index: index, appearance: pageNumbers.appearance)
+                            }
                         }
                         .onDisappear { visibleLocations.remove(location) }
                         .id(location)
@@ -1506,7 +1547,7 @@ extension ReaderView {
                 if let edgeVolume {
                     let location = Location(volume: edgeVolume.id, page: distance > 0 ? 0 : edgeVolume.count - 1)
                     if visibleLocations.contains(location) {
-                        bookmarkPull.session = PagePullSession(location: location, distance: distance)
+                        bookmarkPull.session = makePagePull(at: location, distance: distance)
                     }
                 }
             }
@@ -1575,10 +1616,13 @@ extension ReaderView {
         store.input()
     }
 
-    private func addBookmark(at location: Location) {
+    private func completeBookmarkPull(_ session: PagePullSession) {
+        let location = session.location
+        let marked = !session.wasBookmarked
         guard pageInputEnabled, canAct(on: location),
-              store.setBookmark(true, volume: location.volume, page: location.page) else { return }
+              store.setBookmark(marked, volume: location.volume, page: location.page) else { return }
         store.input()
+        bookmarkAdded = marked
         bookmarkNotice = Date()
     }
 
@@ -1632,12 +1676,13 @@ extension ReaderView {
             withAnimation(zoomMotion) { thoughtPullBack = 0 }
             return
         }
-        closingThought = location
+        let animation = UUID()
+        closingThought = (location, animation)
         withAnimation(zoomMotion) {
             thoughtPage = nil
             thoughtPullBack = 0
         } completion: {
-            if closingThought == location { closingThought = nil }
+            if closingThought?.animation == animation { closingThought = nil }
         }
     }
 
@@ -1650,7 +1695,7 @@ extension ReaderView {
 
     private func thoughtMotion(at location: Location, height: CGFloat, enabled: Bool) -> some ViewModifier {
         ThoughtPageMotion(pull: bookmarkPull, location: location, height: height, enabled: enabled,
-                          editing: thoughtPage == location, closing: closingThought == location,
+                          editing: thoughtPage == location, closing: closingThought?.location == location,
                           pullBackDistance: thoughtPullBack, text: $thoughtDraft, saveFailed: thoughtSaveFailed,
                           pullBack: pullBackThought, close: closeThought, save: { saveThoughtDraft() })
     }
@@ -1684,8 +1729,15 @@ extension ReaderView {
         let layout = ReaderZoom(viewport: view, image: frame, rightToLeft: book.rightToLeft)
         let localX = origin.x - (view.width - frame.width) / 2 - layout.origin.width - pan.width
         guard let page = ReaderBookmarkGesture.page(at: localX, in: sheetPages(pages, height: frame.height)) else { return false }
-        bookmarkPull.session = PagePullSession(location: Location(volume: volume.id, page: page), distance: distance)
+        bookmarkPull.session = makePagePull(at: Location(volume: volume.id, page: page), distance: distance)
         return true
+    }
+
+    private func makePagePull(at location: Location, distance: CGFloat) -> PagePullSession {
+        let wasBookmarked = store.shelf.locate(location.volume).map { index in
+            store.shelf.books[index.book].volumes[index.volume].marks.contains(location.page)
+        } ?? false
+        return PagePullSession(location: location, distance: distance, wasBookmarked: wasBookmarked)
     }
 
     private func scrollPullDistance(_ geometry: ScrollGeometry) -> CGFloat {
@@ -1705,7 +1757,7 @@ extension ReaderView {
         }
         guard let session, session.action == .bookmark, let distance,
               ReaderBookmarkGesture.commits(distance * session.action.direction) else { return }
-        addBookmark(at: session.location)
+        completeBookmarkPull(session)
     }
 
     private func scrollSeekGesture(size: CGSize) -> some Gesture {
@@ -1746,11 +1798,13 @@ extension ReaderView {
     fileprivate struct PagePullSession {
         let location: Location
         let action: ReaderBookmarkGesture.Action
+        let wasBookmarked: Bool
         var distance: CGFloat
 
-        init(location: Location, distance: CGFloat) {
+        init(location: Location, distance: CGFloat, wasBookmarked: Bool) {
             self.location = location
             self.action = .init(distance: distance)
+            self.wasBookmarked = wasBookmarked
             self.distance = distance
         }
     }
@@ -1839,8 +1893,10 @@ extension ReaderView {
         var body: some View {
             let distance = session.distance * session.action.direction
             let ready = ReaderBookmarkGesture.commits(distance)
-            let title = ready ? "松手添加书签" : "下拉添加书签"
-            Label(LocalizedStringKey(title), systemImage: ready ? "bookmark.fill" : "bookmark")
+            let title: LocalizedStringKey = session.wasBookmarked
+                ? (ready ? "松手移除书签" : "下拉移除书签")
+                : (ready ? "松手添加书签" : "下拉添加书签")
+            Label(title, systemImage: ready != session.wasBookmarked ? "bookmark.fill" : "bookmark")
                 .miFont(13, .medium)
                 .foregroundStyle(ready ? Color.boom : .secondary)
                 .frame(height: ReaderBookmarkGesture.pullDistance)
@@ -1879,6 +1935,18 @@ private struct PageThoughtEditor<DismissDrag: Gesture>: View {
                     .focused($focused)
                     .accessibilityLabel("写想法")
                     .scrollContentBackground(.hidden)
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text("写下你的想法")
+                                .miFont(14)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 2)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)
                 if saveFailed { Text("无法保存想法，请重试。").foregroundStyle(.red).padding(.bottom, 8) }
@@ -1968,21 +2036,6 @@ private struct ScrollZoomFrames: View, Animatable {
 
     var body: some View {
         Color.clear.onChange(of: scale) { apply(scale) }
-    }
-}
-
-private struct ReaderPageNumber: View {
-    let index: Int
-
-    var body: some View {
-        Text((index + 1).formatted())
-            .miFont(12, .semibold).monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(.black.opacity(0.62), in: Capsule())
-            .padding(12)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 

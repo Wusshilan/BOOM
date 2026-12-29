@@ -139,7 +139,6 @@ struct OnboardingPosterWall: View {
             .frame(height: size.height)
         }
         .scrollPosition(id: $leadingColumn, anchor: .leading)
-        .scrollIndicators(.hidden)
         .contentShape(Rectangle())
         .simultaneousGesture(DragGesture(minimumDistance: 16).onEnded { drag in
             let x = drag.translation.width

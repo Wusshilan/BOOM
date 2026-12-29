@@ -93,6 +93,7 @@ struct MainView: View {
     @State private var targeted = false
     @State private var readerDismissal: CGFloat = 0
     @State private var readerCloseAnimation: UUID?
+    @State private var pinchReturnAnimation: UUID?
     let readerExitRequest: Int
     private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
@@ -101,7 +102,7 @@ struct MainView: View {
         let readingLocation = store.reading.flatMap { store.shelf.locate($0) }
         ZStack {
             ZStack {
-                if readingLocation == nil || readerDismissal > 0 || readerCloseAnimation != nil {
+                if readingLocation == nil || readerDismissal > 0 || readerCloseAnimation != nil || pinchReturnAnimation != nil {
                     InterfaceScale { BrowserView() }
                         .scaleEffect(reduceMotion ? 1 : (readingLocation == nil ? 1 : 0.97 + 0.03 * readerDismissal))
                         .overlay { Color.black.opacity(readingLocation == nil || reduceMotion ? 0 : 0.22 * (1 - readerDismissal)) }
@@ -114,10 +115,17 @@ struct MainView: View {
                     let volume = book.volumes[at.volume]
                     ReaderView(book: book, volume: volume, pinchCloseProgress: { progress in
                         guard store.reading == volume.id, readerCloseAnimation == nil, !reduceMotion else { return }
-                        if progress == 0 {
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) { readerDismissal = 0 }
-                        } else {
+                        if progress > 0 {
+                            pinchReturnAnimation = nil
                             readerDismissal = progress
+                        } else if readerDismissal > 0 {
+                            let animation = UUID()
+                            pinchReturnAnimation = animation
+                            withAnimation(.smooth(duration: 0.24), completionCriteria: .removed) {
+                                readerDismissal = 0
+                            } completion: {
+                                if pinchReturnAnimation == animation { pinchReturnAnimation = nil }
+                            }
                         }
                     }, closeReader: { completion in
                         animateReaderClose(volume.id, completion: completion)
@@ -195,7 +203,14 @@ struct MainView: View {
         }
         .onChange(of: store.reading) {
             readerCloseAnimation = nil
+            pinchReturnAnimation = nil
             readerDismissal = 0
+        }
+        .onChange(of: reduceMotion) { _, enabled in
+            if enabled && readerCloseAnimation == nil {
+                pinchReturnAnimation = nil
+                readerDismissal = 0
+            }
         }
         .onChange(of: readerExitRequest) {
             if let volumeID = store.reading { animateReaderClose(volumeID) }
@@ -203,7 +218,7 @@ struct MainView: View {
         .preferredColorScheme(store.reading != nil || theme == .system ? nil : theme == .dark ? .dark : .light)
         .tint(.boom)
         .buttonBorderShape(.capsule)
-        .scrollIndicators(.never, axes: .vertical)
+        .scrollIndicators(.never, axes: [.horizontal, .vertical])
         .readerTypography()
         .dropDestination(for: URL.self) { urls, _ in
             guard !store.busy, !urls.isEmpty else { return false }
@@ -232,6 +247,7 @@ struct MainView: View {
         guard store.reading == volumeID, readerCloseAnimation == nil else { return }
         let animation = UUID()
         readerCloseAnimation = animation
+        pinchReturnAnimation = nil
         withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .smooth(duration: 0.32),
                       completionCriteria: .logicallyComplete) {
             readerDismissal = 1

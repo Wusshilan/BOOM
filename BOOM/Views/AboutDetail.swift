@@ -36,6 +36,8 @@ struct AboutDetail: View {
     }
 
     @ViewBuilder private var changes: some View {
+        changeGroup("Version 0.2.3", ReleaseNotes.version023Features, heading: "新增")
+        changeGroup("Version 0.2.3", ReleaseNotes.version023Fixes, heading: "修复")
         changeGroup("Version 0.2.2 (2)", ReleaseNotes.version022Revision2, heading: "改进")
         changeGroup("Version 0.2.2", ReleaseNotes.version022Features, heading: "新增")
         changeGroup("Version 0.2.2", ReleaseNotes.version022Fixes, heading: "修复")

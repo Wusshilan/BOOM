@@ -405,6 +405,7 @@ private struct LibraryPreferences: View {
     @AppStorage("startPage") private var startPage = StartPage.last
     @AppStorage("sort") private var sort = "最近添加"
     @AppStorage("list") private var list = false
+    @AppStorage(Preferences.showComicImprintsKey) private var showComicImprints = true
     @AppStorage("volumeGrid") private var grid = true
     @AppStorage("volumeLayoutButtonStyle") private var layoutButtonStyle = VolumeLayoutButtonStyle.icon
     @AppStorage("volumeDescending") private var descending = false
@@ -416,6 +417,7 @@ private struct LibraryPreferences: View {
             Divider()
             switchRow("保存近期搜索记录", isOn: $privateSearch.inverted)
         }
+        ReadingStatisticsPreferences()
         PreferenceGroup("书库显示") {
             HStack {
                 Text("作品排序")
@@ -429,6 +431,8 @@ private struct LibraryPreferences: View {
                 Spacer()
                 ReaderSegments(label: "显示方式", selection: $list, options: [(false, "封面网格"), (true, "列表")]).fixedSize()
             }
+            Divider()
+            switchRow("刊物标识", isOn: $showComicImprints)
         }
         PreferenceGroup("分卷目录") {
             HStack {
@@ -441,6 +445,45 @@ private struct LibraryPreferences: View {
             Divider()
             switchRow("倒序显示分卷", isOn: $descending)
         }
+    }
+}
+
+private struct ReadingStatisticsPreferences: View {
+    @AppStorage(ReadingStatisticsModule.orderKey) private var statisticsOrder = ""
+
+    var body: some View {
+        let modules = ReadingStatisticsModule.ordered(from: statisticsOrder)
+        PreferenceGroup("首页阅读统计排序") {
+            ForEach(modules.indices, id: \.self) { index in
+                if index > 0 { Divider() }
+                let module = modules[index]
+                HStack {
+                    Text(LocalizedStringKey(module.title))
+                    Spacer()
+                    Button { move(module, by: -1) } label: {
+                        Label("上移", systemImage: "arrow.up").labelStyle(.iconOnly)
+                    }
+                    .help("上移")
+                    .disabled(index == modules.startIndex)
+                    Button { move(module, by: 1) } label: {
+                        Label("下移", systemImage: "arrow.down").labelStyle(.iconOnly)
+                    }
+                    .help("下移")
+                    .disabled(index == modules.count - 1)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(LocalizedStringKey(module.title)))
+            }
+            Button("恢复默认") { statisticsOrder = "" }
+                .disabled(modules == ReadingStatisticsModule.allCases)
+        }
+    }
+
+    private func move(_ module: ReadingStatisticsModule, by offset: Int) {
+        var modules = ReadingStatisticsModule.ordered(from: statisticsOrder)
+        guard let index = modules.firstIndex(of: module), modules.indices.contains(index + offset) else { return }
+        modules.swapAt(index, index + offset)
+        statisticsOrder = modules.map(\.rawValue).joined(separator: ",")
     }
 }
 

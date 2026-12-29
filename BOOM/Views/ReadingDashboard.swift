@@ -3,7 +3,9 @@ import SwiftUI
 
 struct ReadingDashboard: View {
     @Environment(Library.self) private var store
-    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ReadingStatisticsModule.orderKey) private var statisticsOrder = ""
+    @Namespace private var periodHighlight
     @State private var period: ReadingPeriod = .month
     @State private var filter: ReadingAnalytics.Filter?
     @State private var recordLimit = 6
@@ -14,6 +16,13 @@ struct ReadingDashboard: View {
         TimelineView(.everyMinute) { context in
             let analytics = ReadingAnalytics(shelf: store.shelf, at: context.date)
             let summary = analytics.summary(for: period)
+            let modules = ReadingStatisticsModule.ordered(from: statisticsOrder).filter { module in
+                switch module {
+                case .habits: summary.seconds > 0
+                case .ranking: !summary.works.isEmpty
+                default: true
+                }
+            }
             if let columns {
                 HStack(alignment: .top, spacing: columns.gap) {
                     VStack(alignment: .leading, spacing: 23) {
@@ -23,29 +32,41 @@ struct ReadingDashboard: View {
                     }
                     .frame(width: columns.leftWidth, alignment: .leading)
                     VStack(alignment: .leading, spacing: 23) {
-                        overview(summary)
-                        details(summary, analytics: analytics)
+                        if let first = modules.first { statistics(first, summary: summary, analytics: analytics) }
+                        statisticsDetails(modules.dropFirst(), summary: summary, analytics: analytics)
                     }
                     .frame(width: columns.rightWidth, alignment: .leading)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 23) {
                     DashboardBooks(section: .continueReading)
-                    overview(summary)
+                    if let first = modules.first { statistics(first, summary: summary, analytics: analytics) }
                     DashboardBooks(section: .recent)
                     DashboardBooks(section: .suggestion)
-                    details(summary, analytics: analytics)
+                    statisticsDetails(modules.dropFirst(), summary: summary, analytics: analytics)
                 }
             }
         }
         .onChange(of: period) { _, _ in select(nil) }
     }
 
-    private func details(_ summary: ReadingAnalytics.PeriodSummary, analytics: ReadingAnalytics) -> some View {
+    private func statisticsDetails(_ modules: ArraySlice<ReadingStatisticsModule>,
+                                   summary: ReadingAnalytics.PeriodSummary, analytics: ReadingAnalytics) -> some View {
         VStack(alignment: .leading, spacing: 21) {
-            if summary.seconds > 0 { habits(summary).browserEdgeBlur() }
-            if !summary.works.isEmpty { ranking(summary.works).browserEdgeBlur() }
-            activity(analytics).id(BrowserAnchor.activity)
+            ForEach(modules, id: \.self) { module in
+                statistics(module, summary: summary, analytics: analytics)
+            }
+        }
+    }
+
+    @ViewBuilder private func statistics(_ module: ReadingStatisticsModule,
+                                        summary: ReadingAnalytics.PeriodSummary, analytics: ReadingAnalytics) -> some View {
+        switch module {
+        case .overview: overview(summary)
+        case .habits: habits(summary).browserEdgeBlur()
+        case .ranking: ranking(summary.works).browserEdgeBlur()
+        case .calendar: readingCalendar(analytics)
+        case .records: readingRecords(analytics).id(BrowserAnchor.activity)
         }
     }
 
@@ -54,11 +75,7 @@ struct ReadingDashboard: View {
             HStack {
                 DashboardHeading("阅读统计与分析")
                 Spacer(minLength: 6)
-                ReaderSegments(label: "统计范围", selection: $period, options: ReadingPeriod.allCases.map {
-                    ($0, $0.rawValue)
-                }, compact: true, keepsEnabledAppearance: true)
-                    .fixedSize()
-                    .allowsHitTesting(isEnabled)
+                periodSelector
             }
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -89,6 +106,38 @@ struct ReadingDashboard: View {
                 }
             }.dashboardSurface(Color.boom.opacity(0.045))
         }
+    }
+
+    private var periodSelector: some View {
+        HStack(spacing: 2) {
+            ForEach(ReadingPeriod.allCases, id: \.self) { option in
+                let selected = option == period
+                Button { period = option } label: {
+                    Text(LocalizedStringKey(option.rawValue))
+                        .miFont(11, .medium)
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .frame(minHeight: 22)
+                        .background {
+                            if selected {
+                                Capsule().fill(Color.boom)
+                                    .matchedGeometryEffect(id: "selection", in: periodHighlight)
+                                    .transition(.identity)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.075), in: Capsule())
+        .fixedSize()
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: period)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("统计范围")
     }
 
     private func comparison(current: TimeInterval, previous: TimeInterval) -> String {
@@ -179,10 +228,7 @@ struct ReadingDashboard: View {
         }
     }
 
-    private func activity(_ analytics: ReadingAnalytics) -> some View {
-        let groups = analytics.records(matching: filter, limit: recordLimit + 1)
-        let visible = limited(groups, to: recordLimit)
-        let hasMore = groups.reduce(0) { $0 + $1.readings.count } > recordLimit
+    private func readingCalendar(_ analytics: ReadingAnalytics) -> some View {
         let selectedDay: String? = if case .day(let day) = filter { day } else { nil }
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -194,7 +240,7 @@ struct ReadingDashboard: View {
             Divider().browserEdgeBlur()
             HStack(alignment: .bottom, spacing: 14) {
                 Heatmap(totals: analytics.dailySeconds, weeks: 12, selected: selectedDay) { day in
-                    select(selectedDay == day ? nil : .day(day))
+                    select(selectedDay == day ? nil : .day(day), scroll: selectedDay != day)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("近 12 周").miFont(11).foregroundStyle(.secondary)
@@ -206,12 +252,21 @@ struct ReadingDashboard: View {
                 }
                 Spacer(minLength: 0)
             }.browserEdgeBlur()
-            Divider().browserEdgeBlur()
+        }
+    }
+
+    private func readingRecords(_ analytics: ReadingAnalytics) -> some View {
+        let groups = analytics.records(matching: filter, limit: recordLimit + 1)
+        let visible = limited(groups, to: recordLimit)
+        let hasMore = groups.reduce(0) { $0 + $1.readings.count } > recordLimit
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 DashboardHeading("阅读记录")
                 Spacer(minLength: 4)
                 if filter != nil { Button("清除筛选") { select(nil) }.buttonStyle(.link).miFont(11) }
             }
+            Divider().browserEdgeBlur()
             if let filter {
                 Text(filterTitle(filter)).miFont(12, .medium).foregroundStyle(.secondary).lineLimit(2).browserEdgeBlur()
             }
